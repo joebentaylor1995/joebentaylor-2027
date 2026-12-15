@@ -1,14 +1,12 @@
 // Imports
 // ------------
 import type { MetadataRoute } from 'next';
-import { isSiteUrlConfigured, siteUrl } from '@/config';
+import { isIndexable, siteUrl } from '@/config';
 
 // Constants
 // ------------
-// NOTE • Served at /robots.txt. Non-production deploys (Netlify sets
-// CONTEXT to deploy-preview / branch-deploy) are blocked from indexing so
-// staging URLs never leak into search results — as is any deploy still on
-// the tackl.netlify.app fallback (NEXT_PUBLIC_SITE_URL unset).
+// NOTE • Served at /robots.txt. Non-production deploys are blocked from
+// indexing (see isIndexable in src/config.ts).
 const AI_TRAINING_CRAWLERS = [
 	'GPTBot',
 	'ClaudeBot',
@@ -19,14 +17,10 @@ const AI_TRAINING_CRAWLERS = [
 	'Bytespider',
 ];
 
-// Helpers
-// ------------
-const isProduction = !process.env.CONTEXT || process.env.CONTEXT === 'production';
-
 // Route
 // ------------
 const robots = (): MetadataRoute.Robots => {
-	if (!isProduction || !isSiteUrlConfigured) {
+	if (!isIndexable) {
 		return {
 			rules: { userAgent: '*', disallow: '/' },
 		};

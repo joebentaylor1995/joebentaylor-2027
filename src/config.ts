@@ -1,20 +1,13 @@
 // Site Configuration
 // ------------
 // NOTE • The canonical site URL — single source for metadataBase (SEO),
-// sitemap.xml and robots.txt. Set NEXT_PUBLIC_SITE_URL per environment;
-// the fallback keeps local builds working.
-export const isSiteUrlConfigured = Boolean(process.env.NEXT_PUBLIC_SITE_URL);
-
+// sitemap.xml and robots.txt. The fallback is the live domain, so production
+// still works if NEXT_PUBLIC_SITE_URL is unset.
 export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://joebentaylor.co.uk').replace(/\/+$/, '');
 
-// NOTE • A deploy that forgot NEXT_PUBLIC_SITE_URL (a preview, say) would
-// publish canonical/OG URLs for the live domain — warn loudly, and the site
-// layout flips robots to noindex until the URL is set.
-if (!isSiteUrlConfigured && process.env.NODE_ENV === 'production') {
-	console.warn(
-		'⚠ NEXT_PUBLIC_SITE_URL is not set — metadata falls back to https://joebentaylor.co.uk and robots is forced to noindex. Set it per environment before going live.'
-	);
-}
+// NOTE • Only production is indexed — Netlify sets CONTEXT to deploy-preview /
+// branch-deploy elsewhere, keeping staging URLs out of search results.
+export const isIndexable = !process.env.CONTEXT || process.env.CONTEXT === 'production';
 
 // Profile
 // ------------
