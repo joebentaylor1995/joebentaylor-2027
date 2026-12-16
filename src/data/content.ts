@@ -14,6 +14,7 @@
 // ------------
 import {
 	fetchContent,
+	GET_AWARDS,
 	GET_GLOBAL,
 	GET_HOME,
 	GET_PROFILE_PANEL,
@@ -228,6 +229,21 @@ const toRibbonProjects = (items: (Nullable<RibbonProject> | null)[] | null | und
 // NOTE • Settings only feed metadata, structured data and links — always clean
 export const getSettings = async (): Promise<SiteSettings> =>
 	stegaClean(withFallback(await fetchContent<Nullable<SiteSettings>>(GET_GLOBAL), fallbackSettings));
+
+// NOTE • Award names for the JSON-LD Person, e.g. “Awwwards Honors”. Each distinct
+// award is listed once however many projects earned it; SOTD is spelt out so
+// the name reads on its own outside the site.
+type ProjectAwards = { recognition?: Project['overview']['recognition'] | null };
+const AWARD_NAMES: Record<string, string> = { SOTD: 'Site of the Day' };
+const toAwardName = ({ name, organisation }: Project['overview']['recognition'][number]) =>
+	`${organisation} ${AWARD_NAMES[name] ?? name}`.trim();
+
+export const getAwards = async (): Promise<string[]> => {
+	const projects: ProjectAwards[] =
+		stegaClean(await fetchContent<ProjectAwards[]>(GET_AWARDS)) ?? fallbackProjects.map(({ overview }) => overview);
+
+	return [...new Set(projects.flatMap(({ recognition }) => recognition ?? []).map(toAwardName))];
+};
 
 export const getHome = async (): Promise<HomeContent> =>
 	withFallback(await fetchContent<Nullable<HomeContent>>(GET_HOME), fallbackHome);

@@ -7,6 +7,7 @@
 // ------------
 export { client, fetchContent, isDraftMode, SANITY_CACHE_TAG, STUDIO_URL } from './client';
 export {
+	GET_AWARDS,
 	GET_GLOBAL,
 	GET_HOME,
 	GET_PROFILE_PANEL,

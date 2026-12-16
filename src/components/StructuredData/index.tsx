@@ -1,6 +1,6 @@
 // Imports
 // ------------
-import { siteUrl } from '@/config';
+import { profile, siteUrl } from '@/config';
 import type { SiteSettings } from '@/data/site';
 
 // Constants
@@ -12,12 +12,19 @@ import type { SiteSettings } from '@/data/site';
 const personId = `${siteUrl}/#person`;
 const businessId = `${siteUrl}/#business`;
 const websiteId = `${siteUrl}/#website`;
+const profilePageId = `${siteUrl}/#profilepage`;
+// NOTE • The company's public register entry — the business's own proof of
+// identity, kept apart from Joe's personal profiles so the two never blur
+const COMPANIES_HOUSE_URL = 'https://find-and-update.company-information.service.gov.uk/company';
 
 // Helpers
 // ------------
-// The three linked entities (person, business, website), cross-referenced by @id
-const buildGraph = (settings: SiteSettings) => {
-	const sameAs = settings.socials.map(({ url }) => url);
+// The linked entities (person, business, website, profile page), cross-referenced by @id
+const buildGraph = (settings: SiteSettings, awards: string[]) => {
+	// NOTE • Every profile that is unmistakably him, once each — the social links plus the
+	// third-party profiles in `profile.identityLinks`
+	const sameAs = [...new Set([...settings.socials.map(({ url }) => url), ...profile.identityLinks])];
+	const image = profile.portrait ? new URL(profile.portrait, siteUrl).href : null;
 
 	return {
 		'@context': 'https://schema.org',
@@ -26,7 +33,10 @@ const buildGraph = (settings: SiteSettings) => {
 				'@type': 'Person',
 				'@id': personId,
 				name: settings.name,
+				alternateName: profile.alternateNames,
 				url: siteUrl,
+				mainEntityOfPage: { '@id': profilePageId },
+				...(image && { image }),
 				email: `mailto:${settings.email}`,
 				jobTitle: settings.jobTitle,
 				description: settings.description,
@@ -38,6 +48,13 @@ const buildGraph = (settings: SiteSettings) => {
 				},
 				worksFor: { '@id': businessId },
 				knowsAbout: settings.knowsAbout,
+				...(awards.length > 0 && { award: awards }),
+				subjectOf: profile.press.map(({ headline, url, publisher }) => ({
+					'@type': 'Article',
+					headline,
+					url,
+					publisher: { '@type': 'Organization', name: publisher },
+				})),
 				sameAs,
 			},
 			{
@@ -61,7 +78,7 @@ const buildGraph = (settings: SiteSettings) => {
 					addressCountry: settings.location.country,
 				},
 				areaServed: 'Worldwide',
-				sameAs,
+				sameAs: [`${COMPANIES_HOUSE_URL}/${settings.companyNumber}`],
 			},
 			{
 				'@type': 'WebSite',
@@ -74,18 +91,30 @@ const buildGraph = (settings: SiteSettings) => {
 				publisher: { '@id': businessId },
 				about: { '@id': personId },
 			},
+			// NOTE • Marks the home page as the page about him — the “entity home”
+			// a knowledge panel is anchored to
+			{
+				'@type': 'ProfilePage',
+				'@id': profilePageId,
+				url: siteUrl,
+				name: settings.name,
+				inLanguage: 'en-GB',
+				isPartOf: { '@id': websiteId },
+				mainEntity: { '@id': personId },
+			},
 		],
 	};
 };
 
 // NOTE • `<` is escaped so the JSON can never close the script tag early
-const toJson = (settings: SiteSettings) => JSON.stringify(buildGraph(settings)).replace(/</g, '\\u003c');
+const toJson = (settings: SiteSettings, awards: string[]) =>
+	JSON.stringify(buildGraph(settings, awards)).replace(/</g, '\\u003c');
 
 // Component
 // ------------
-const StructuredData = ({ settings }: { settings: SiteSettings }) => (
+const StructuredData = ({ settings, awards }: { settings: SiteSettings; awards: string[] }) => (
 	// biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD serialised by JSON.stringify with `<` escaped — can't break out of the tag
-	<script type='application/ld+json' dangerouslySetInnerHTML={{ __html: toJson(settings) }} />
+	<script type='application/ld+json' dangerouslySetInnerHTML={{ __html: toJson(settings, awards) }} />
 );
 
 // Exports

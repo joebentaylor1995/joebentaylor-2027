@@ -81,6 +81,14 @@ export const GET_PROJECTS_PAGE = defineQuery(`
 	}
 `);
 
+// NOTE • Every award across every project, for the JSON-LD Person's `award` list.
+// organisation is the legacy free-text field, read until migrations/awards-to-organisations has run
+export const GET_AWARDS = defineQuery(`
+	*[_type == "project" && defined(recognition)]{
+		"recognition": recognition[defined(name)]{ name, "organisation": coalesce(body->name, organisation, "") }
+	}
+`);
+
 export const GET_PROJECT_SLUGS = defineQuery(`
 	*[_type == "project" && hasCaseStudy == true && defined(slug.current)].slug.current
 `);

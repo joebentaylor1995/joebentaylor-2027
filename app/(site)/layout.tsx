@@ -18,7 +18,7 @@ import { ppNeueMontreal, sequel } from '@theme/fonts';
 import type { Metadata, Viewport } from 'next';
 import { Suspense, ViewTransition } from 'react';
 import { isIndexable, profile, siteUrl } from '@/config';
-import { getSettings } from '@/data/content';
+import { getAwards, getSettings } from '@/data/content';
 import { toContact } from '@/data/site';
 import Providers from './Providers';
 
@@ -97,7 +97,7 @@ export const viewport: Viewport = {
 const RootLayout = async ({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) => {
 	// Data
 	// NOTE • Cached Sanity read (see src/cms/sanity/client.ts) — the shell still prerenders
-	const settings = await getSettings();
+	const [settings, awards] = await Promise.all([getSettings(), getAwards()]);
 
 	// Render
 	return (
@@ -118,7 +118,7 @@ const RootLayout = async ({ children, modal }: { children: React.ReactNode; moda
 				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: static inline script built from constants — no user input */}
 				<script dangerouslySetInnerHTML={{ __html: consentScript }} />
 				<Favicons />
-				<StructuredData settings={settings} />
+				<StructuredData settings={settings} awards={awards} />
 			</head>
 			<body>
 				<Providers contact={toContact(settings)}>
