@@ -213,7 +213,7 @@ export const termsPrivacy: LegalDocument = {
 					type: 'list',
 					items: [
 						'**Netlify:** website hosting and server analytics.',
-						'**Google:** Tag Manager and Analytics, only if you consent.',
+						'**Google:** Analytics, only if you consent.',
 						'**Cal.com:** call booking and scheduling.',
 						'**Email and calendar providers:** to send, receive and schedule our communications.',
 						'**Our accountant:** where business records include your details, for example on an invoice.',
