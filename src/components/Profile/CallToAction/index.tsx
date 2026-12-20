@@ -426,8 +426,13 @@ const CallToAction = () => {
 								LLMs
 							</Link>
 							{/* NOTE • UK GDPR/PECR: withdrawing consent must be as easy as giving it */}
-							<button type='button' onClick={openCookieSettings} data-cursor-soft>
-								Cookie settings
+							<button
+								type='button'
+								onClick={openCookieSettings}
+								aria-label='Cookie preferences'
+								data-cursor-soft
+							>
+								Preferences
 							</button>
 						</div>
 					</div>

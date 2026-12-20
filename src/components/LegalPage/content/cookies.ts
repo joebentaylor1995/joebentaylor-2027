@@ -11,7 +11,7 @@ export const cookies: LegalDocument = {
 	title: ['Cookie', 'Policy'],
 	intro: 'This policy explains how joebentaylor.co.uk uses cookies and similar technologies, what each one does and how you can control them. We keep them to the minimum needed to run the site and understand how it’s used.',
 	meta: [
-		{ label: 'Last updated', value: '16 October 2026' },
+		{ label: 'Last updated', value: '20 December 2026' },
 		{ label: 'Applies to', value: 'joebentaylor.co.uk' },
 		{ label: 'Operated by', value: 'JoeBenTaylor Ltd' },
 		{ label: 'Contact', value: '[hey@joebentaylor.co.uk](mailto:hey@joebentaylor.co.uk)' },
@@ -181,7 +181,7 @@ export const cookies: LegalDocument = {
 				},
 				{
 					type: 'paragraph',
-					text: 'You can change your mind at any time using the Cookie settings link in the site footer. You can also block or delete cookies in your browser settings, although blocking all cookies may stop embedded videos or the booking calendar from working.',
+					text: 'You can change your mind at any time using the Preferences link in the site footer. You can also block or delete cookies in your browser settings, although blocking all cookies may stop embedded videos or the booking calendar from working.',
 				},
 				{
 					type: 'paragraph',
