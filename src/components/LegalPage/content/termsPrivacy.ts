@@ -11,7 +11,7 @@ export const termsPrivacy: LegalDocument = {
 	title: ['Terms &', 'Privacy'],
 	intro: 'These terms set out the rules for using joebentaylor.co.uk, and the privacy section explains how we handle your personal data. By using the site you agree to the terms, so please read them carefully. If you don’t agree, please don’t use the site.',
 	meta: [
-		{ label: 'Last updated', value: '16 October 2026' },
+		{ label: 'Last updated', value: '20 December 2026' },
 		{ label: 'Applies to', value: 'joebentaylor.co.uk' },
 		{ label: 'Operated by', value: 'JoeBenTaylor Ltd' },
 		{ label: 'Contact', value: '[hey@joebentaylor.co.uk](mailto:hey@joebentaylor.co.uk)' },
@@ -244,7 +244,7 @@ export const termsPrivacy: LegalDocument = {
 					items: [
 						'**Enquiries and booking details:** up to two years after our last contact, unless we go on to work together.',
 						'**Client and financial records:** six years after the end of the financial year they relate to, as tax law requires.',
-						'**Google Analytics data:** 14 months, after which Google deletes it automatically.',
+						'**Google Analytics data:** 2 months, after which Google deletes it automatically.',
 						'**Server logs:** for Netlify’s standard retention period.',
 					],
 				},
