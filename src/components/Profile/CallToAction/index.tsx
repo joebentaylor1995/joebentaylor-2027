@@ -4,6 +4,7 @@
 // ------------
 import ContactModal from '@parts/ContactModal';
 import { ContactContext } from '@parts/Contexts';
+import { openCookieSettings } from '@parts/CookieBar/consent';
 import { introDefaults } from '@parts/Hero/Background/scene-intro';
 import { HERO_DESKTOP_QUERY } from '@parts/Hero/layout';
 import { ProfilePresenceContext } from '@parts/ProfileReveal/context';
@@ -13,6 +14,7 @@ import { prepareScene, warmScene } from '@utils/prepareScene';
 import { useAnimation } from '@utils/useAnimation';
 import gsap from 'gsap';
 import Image from 'next/image';
+import Link from 'next/link';
 import { use, useEffect, useRef, useState } from 'react';
 import type { ContactDetails } from '@/data/site';
 
@@ -414,15 +416,24 @@ const CallToAction = () => {
 					<div className={s.smallPrint} data-type='bodyS'>
 						<p>Proof that everyone scrolls</p>
 						<div className={s.legal}>
-							<a href='/cookies' data-cursor-soft>
+							<Link href='/cookies' data-cursor-soft>
 								Cookies
-							</a>
-							<a href='/terms-privacy' data-cursor-soft>
-								Terms &amp; Privacy
-							</a>
-							<a href='/llms' data-cursor-soft>
+							</Link>
+							<Link href='/terms-privacy' data-cursor-soft>
+								Terms
+							</Link>
+							<Link href='/llms' data-cursor-soft>
 								LLMs
-							</a>
+							</Link>
+							{/* NOTE • UK GDPR/PECR: withdrawing consent must be as easy as giving it */}
+							<button
+								type='button'
+								onClick={openCookieSettings}
+								aria-label='Cookie preferences'
+								data-cursor-soft
+							>
+								Preferences
+							</button>
 						</div>
 					</div>
 				</div>
