@@ -45,8 +45,8 @@ const CATEGORIES: Record<I.ConsentCategory, { label: string; description: string
 		description: 'Helps me understand how visitors use the site.',
 	},
 	marketing: {
-		label: 'Calendar',
-		description: 'Allow the embedded Cal.com booking calendar.',
+		label: 'Embeds',
+		description: 'Allow the Cal.com booking calendar and embedded YouTube videos.',
 	},
 };
 
@@ -91,7 +91,7 @@ const expireCookies = (): void => {
 // ------------
 const CookieBar = ({
 	title = 'Cookies',
-	message = 'I use essential cookies to run this website and optional cookies for analytics and the booking calendar.',
+	message = 'I use essential cookies to run this website and optional cookies for analytics, the booking calendar and embedded videos.',
 	privacyHref = '/cookies',
 	className,
 }: I.CookieBarProps) => {

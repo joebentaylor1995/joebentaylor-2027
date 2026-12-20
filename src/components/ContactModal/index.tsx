@@ -159,8 +159,9 @@ const ContactModal = ({ onClose }: I.ContactModalProps) => {
 							<h2 data-type='titleS'>Let’s talk.</h2>
 							<p data-type='bodyM'>Book a 30-minute call to talk about your next project.</p>
 							<p data-type='bodyS'>
-								The calendar is provided by Cal.com. Allow calendar cookies to load it here, or book
-								directly on Cal.com.
+								The calendar is provided by Cal.com. Allow embeds to load it here (this also allows
+								embedded videos), or book directly on Cal.com. See the{' '}
+								<a href='/terms-privacy#your-privacy-at-a-glance'>privacy notice</a>.
 							</p>
 							<button data-type='bodyS' type='button' className={s.allowButton} onClick={allowCalendar}>
 								Allow cookies and load calendar

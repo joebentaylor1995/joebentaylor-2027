@@ -40,7 +40,7 @@ const YouTube = ({ media, sizes }: YouTubeProps) => {
 						onError={() => setThumbnail('hqdefault')}
 					/>
 					<button type='button' className={s.youtubeConsent} onClick={openCookieSettings}>
-						<span data-type='captionL'>Allow marketing cookies to play</span>
+						<span data-type='captionL'>Allow embeds to play</span>
 					</button>
 				</>
 			}

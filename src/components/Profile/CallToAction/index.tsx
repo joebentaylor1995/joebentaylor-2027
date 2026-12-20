@@ -4,6 +4,7 @@
 // ------------
 import ContactModal from '@parts/ContactModal';
 import { ContactContext } from '@parts/Contexts';
+import { openCookieSettings } from '@parts/CookieBar/consent';
 import { introDefaults } from '@parts/Hero/Background/scene-intro';
 import { HERO_DESKTOP_QUERY } from '@parts/Hero/layout';
 import { ProfilePresenceContext } from '@parts/ProfileReveal/context';
@@ -423,6 +424,10 @@ const CallToAction = () => {
 							<a href='/llms' data-cursor-soft>
 								LLMs
 							</a>
+							{/* NOTE • UK GDPR/PECR: withdrawing consent must be as easy as giving it */}
+							<button type='button' onClick={openCookieSettings} data-cursor-soft>
+								Cookie settings
+							</button>
 						</div>
 					</div>
 				</div>
