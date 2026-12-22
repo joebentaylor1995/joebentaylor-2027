@@ -286,7 +286,8 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 	);
 
 	// SECTION • Canvas size
-	let ratio = 1;
+	// 0 until the canvas has its size
+	let ratio = 0;
 	const resize = new ResizeObserver(() => {
 		ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
 		canvas.width = Math.round(holder.clientWidth * ratio);
@@ -588,7 +589,7 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		const settings = getBulge();
 		stepBulge(settings);
 		const frame = canvas.getBoundingClientRect();
-		if (!frame.width || !canvas.width) return;
+		if (!frame.width || !ratio) return;
 		if (isOutdated) readPanel();
 
 		// Where the open panel sits: the canvas's right-hand side

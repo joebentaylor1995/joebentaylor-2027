@@ -1,6 +1,6 @@
 // Imports
 // ------------
-import { decodeTextureImage } from '@utils/webgl';
+import { decodePhoto } from '@utils/webgl';
 import { toGradient } from './css';
 import { MIP_SHADER } from './shaders';
 import { isChromium, paintIcon, paintText, prepareRaster } from './text';
@@ -147,10 +147,9 @@ export function createPictures(
 		const url = element.currentSrc || element.src;
 		const known = photos.get(url);
 		if (known) return known;
-		const photo = decodeTextureImage(element)
-			.then(async image => {
-				// Safari refuses an <img> here, or copies only its top-left corner
-				const source = image instanceof ImageBitmap ? image : await createImageBitmap(image);
+		// Big enough to cover the canvas whichever way up a phone is held
+		const photo = decodePhoto(element, Math.max(canvas.width, canvas.height))
+			.then(source => {
 				if (signal.aborted) return null;
 				const { width, height } = source;
 				const texture = createTexture(width, height, Math.floor(Math.log2(Math.max(width, height))) + 1);
