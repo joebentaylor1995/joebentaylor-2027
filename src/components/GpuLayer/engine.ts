@@ -1,5 +1,6 @@
 // Imports
 // ------------
+import { getBulge } from '@parts/ProfileReveal/Settings/store';
 import { DRAWN_EVENT } from '@utils/announceDrawn';
 import { frameStep } from '@utils/frameClock';
 import { gsap } from 'gsap';
@@ -11,19 +12,13 @@ import { isBitmap, type LayerNode, levelOf, readTree } from './tree';
 
 // Constants
 // ------------
-// The bulge: how far the centre comes towards the viewer (0 is the screen, 1 their eye) per px/ms of
-// scroll speed, up to a limit. The spring that carries it there and back is a little under critical
-// damping, so it settles with one soft overshoot.
-const BULGE_PER_SPEED = 0.08;
-const MAX_BULGE = 0.25;
-const SPRING_STIFFNESS = 120;
-const SPRING_DAMPING = 14;
+// NOTE • The bulge's own numbers are settings (ProfileReveal/Settings/store.ts, tuned at ?modalSettings):
+// how far its centre comes towards the viewer (0 is the screen, 1 their eye) per px/ms of scroll speed, up
+// to a limit, and the spring that carries it there and back.
+// A bouncy spring overshoots; past this it would reach the viewer's eye
+const FURTHEST = 0.8;
 const LONGEST_STEP = 1 / 30;
 const AT_REST = 1e-4;
-// How much of the dome is gone by the panel's left edge: half, so the edge bows out over the page. On a
-// screen the panel fills it is all gone, or the bulge would push content off the side.
-const LEFT_FALL = 0.5;
-const FLAT_EDGE = 1;
 
 const MAX_RATIO = 2;
 // Elements further than this (px) from the screen are skipped, along with what is inside them
@@ -73,6 +68,13 @@ interface Look {
 	title?: { fill: number; hover: number };
 }
 
+interface Dome {
+	leftFall: number;
+	roundness: number;
+	peakX: number;
+	peakY: number;
+}
+
 interface Draw {
 	group: GPUBindGroup;
 	isLighten: boolean;
@@ -100,8 +102,10 @@ const getDevice = () => {
 };
 
 // The shader's dome, from -1 to 1 across the panel
-const domeAt = (x: number, y: number, leftFall: number) =>
-	Math.max(0, 1 - (x < 0 ? leftFall : 1) * x * x) * Math.max(0, 1 - y * y);
+const domeAt = (x: number, y: number, { leftFall, roundness, peakX, peakY }: Dome) => {
+	const slope = (at: number, peak: number) => (Math.abs(at - peak) / (at > peak ? 1 - peak : 1 + peak)) ** roundness;
+	return Math.max(0, 1 - (x > peakX ? 1 : leftFall) * slope(x, peakX)) * Math.max(0, 1 - slope(y, peakY));
+};
 
 const overlap = (one: Edges, other: Edges): Edges => [
 	Math.max(one[0], other[0]),
@@ -299,30 +303,37 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 	let bulge = 0;
 	let bulgeSpeed = 0;
 	let lastScroll = panel.scrollTop;
-	const stepBulge = () => {
+	const stepBulge = ({
+		bulgeMax,
+		bulgePerSpeed,
+		bulgeStiffness,
+		bulgeDamping,
+		bulgeHold,
+	}: ReturnType<typeof getBulge>) => {
 		const elapsed = frameStep();
 		const scroll = panel.scrollTop;
 		const speed = elapsed ? Math.abs(scroll - lastScroll) / elapsed : 0;
 		lastScroll = scroll;
 
-		const target = Math.min(speed * BULGE_PER_SPEED, MAX_BULGE);
+		const height = Math.abs(bulgeMax);
+		const target = Math.sign(bulgeMax) * (bulgeHold ? height : Math.min(speed * bulgePerSpeed, height));
 		const step = Math.min(elapsed / 1000, LONGEST_STEP);
-		bulgeSpeed += ((target - bulge) * SPRING_STIFFNESS - bulgeSpeed * SPRING_DAMPING) * step;
-		bulge += bulgeSpeed * step;
+		bulgeSpeed += ((target - bulge) * bulgeStiffness - bulgeSpeed * bulgeDamping) * step;
+		bulge = Math.min(FURTHEST, Math.max(-FURTHEST, bulge + bulgeSpeed * step));
 		if (!target && Math.abs(bulge) < AT_REST && Math.abs(bulgeSpeed) < AT_REST) bulge = bulgeSpeed = 0;
 	};
 
 	// The close button stays with the browser (it blurs what is behind it on phones), moved to where
 	// the dome puts it
 	const floating = panel.querySelector<HTMLElement>('[data-gpu-float]');
-	const moveFloating = (home: DOMRect, leftFall: number) => {
+	const moveFloating = (home: DOMRect, dome: Dome) => {
 		if (!floating) return;
 		if (floating.style.scale) floating.style.scale = floating.style.translate = '';
 		if (!bulge) return;
 		const box = floating.getBoundingClientRect();
 		const x = ((box.left + box.width / 2 - home.left) / home.width) * 2 - 1;
 		const y = ((box.top + box.height / 2 - home.top) / home.height) * 2 - 1;
-		const scale = 1 / (1 - bulge * domeAt(x, y, leftFall));
+		const scale = 1 / (1 - bulge * domeAt(x, y, dome));
 		const push = (scale - 1) / 2;
 		floating.style.scale = String(scale);
 		floating.style.translate = `${x * home.width * push}px ${y * home.height * push}px`;
@@ -574,7 +585,8 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 
 	const update = () => {
 		if (signal.aborted) return;
-		stepBulge();
+		const settings = getBulge();
+		stepBulge(settings);
 		const frame = canvas.getBoundingClientRect();
 		if (!frame.width || !canvas.width) return;
 		if (isOutdated) readPanel();
@@ -584,8 +596,15 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		const { width } = box;
 		home = new DOMRect(frame.right - width, frame.top, width, frame.height);
 		page = root.getBoundingClientRect();
-		const leftFall = home.left > 0 ? LEFT_FALL : FLAT_EDGE;
-		moveFloating(home, leftFall);
+		const dome: Dome = {
+			// The left edge bows out over the page. On a screen the panel fills it stays put, or the bulge
+			// would push content off the side.
+			leftFall: home.left > 0 ? 1 - settings.bulgeEdge / 100 : 1,
+			roundness: settings.bulgeRoundness,
+			peakX: settings.bulgeX / 100,
+			peakY: settings.bulgeY / 100,
+		};
+		moveFloating(home, dome);
 
 		// The panel's own box, cut by the clip-path that wipes it open and closed
 		const wiped = panelCss.clipPath.match(/([\d.]+)%\)$/);
@@ -627,9 +646,14 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 
 		// Nothing moved: leave the last frame up
 		const used = draws.length * FLOATS_PER_ITEM;
+		const layer = [
+			...[frame.width, frame.height, ratio, bulge],
+			...[snap(home.left - frame.left), 0, width, home.height],
+			...[dome.leftFall, dome.roundness, dome.peakX, dome.peakY],
+		];
 		const isSame =
 			!isDirty &&
-			layerData[3] === Math.fround(bulge) &&
+			layer.every((value, index) => layerData[index] === Math.fround(value)) &&
 			drawnItems === draws.length &&
 			draws.every(({ group }, index) => group === previousDraws[index]?.group) &&
 			itemData.subarray(0, used).every((value, index) => value === previousData[index]);
@@ -638,17 +662,7 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		drawnItems = draws.length;
 		previousData.set(itemData.subarray(0, used));
 
-		layerData.set([
-			frame.width,
-			frame.height,
-			ratio,
-			bulge,
-			snap(home.left - frame.left),
-			0,
-			width,
-			home.height,
-			leftFall,
-		]);
+		layerData.set(layer);
 		device.queue.writeBuffer(layerBuffer, 0, layerData);
 		if (itemBuffer) device.queue.writeBuffer(itemBuffer, 0, itemData, 0, used);
 

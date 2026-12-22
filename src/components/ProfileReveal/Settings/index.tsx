@@ -40,6 +40,19 @@ const sections: Record<string, string> = {
 // The controls of each section: [setting key, label, unit]
 const fields: { title: string; controls: [NumberSetting, string, string][] }[] = [
 	{
+		title: 'Bulge',
+		controls: [
+			['bulgeMax', 'Biggest bulge', 'below 0 dents inwards'],
+			['bulgePerSpeed', 'Scroll sensitivity', 'higher needs less speed'],
+			['bulgeStiffness', 'Spring', 'higher is snappier'],
+			['bulgeDamping', 'Settling', 'lower is bouncier'],
+			['bulgeEdge', 'Left edge', '% · 0 is straight'],
+			['bulgeRoundness', 'Shape', '1 is pointed, 6 is flat-topped'],
+			['bulgeX', 'Centre, left to right', '%'],
+			['bulgeY', 'Centre, up to down', '%'],
+		],
+	},
+	{
 		title: 'Connect',
 		controls: [
 			['matrixPortraitSize', 'Desktop face size', '×'],
@@ -102,6 +115,22 @@ const fields: { title: string; controls: [NumberSetting, string, string][] }[] =
 	},
 ];
 
+// The on/off settings of each section: [setting key, label]
+const toggles: Record<string, [keyof ModalSettings, string][]> = {
+	Bulge: [
+		['bulgeDefault', 'Default bulge'],
+		['bulgeHold', 'Hold the bulge, to see it without scrolling'],
+	],
+	Globe: [
+		['globeFollow', 'Mouse movement'],
+		['globePulse', 'Dot pulse'],
+	],
+	'Keycap placement': [
+		['keycapTilt', 'Mouse tilt'],
+		['keycapSound', 'Click sound'],
+	],
+};
+
 // Component
 // ------------
 // NOTE • Dev-only panel (?modalSettings) for tuning the profile panel live. Each device
@@ -119,6 +148,20 @@ export default function ModalSettingsPanel() {
 	);
 
 	const updateSettings = (values: Partial<ModalSettings>) => updateProfileSettings(values, target);
+	// Moving a bulge slider shows your bulge in place of the default one
+	const updateNumber = (title: string, key: NumberSetting, value: number) =>
+		updateSettings({ [key]: value, ...(title === 'Bulge' && { bulgeDefault: false }) });
+	const renderToggles = (title: string) =>
+		toggles[title]?.map(([key, label]) => (
+			<label className={s.toggle} key={key}>
+				<input
+					type='checkbox'
+					checked={Boolean(values[key])}
+					onChange={event => updateSettings({ [key]: event.target.checked })}
+				/>
+				{label}
+			</label>
+		));
 
 	const [message, setMessage] = useState('Changes save in this browser for settings mode.');
 
@@ -225,24 +268,28 @@ export default function ModalSettingsPanel() {
 				{fields.map(group => (
 					<fieldset key={group.title}>
 						<legend>{group.title}</legend>
-						<button
-							type='button'
-							onClick={() => {
-								setProfileOpen(true);
-								document
-									.querySelector(sections[group.title])
-									?.scrollIntoView({ block: group.title === 'About' ? 'start' : 'center' });
-							}}
-						>
-							Show{' '}
-							{group.title === 'Globe'
-								? 'globe'
-								: group.title === 'Keycap placement'
-									? 'keycap'
-									: group.title === 'Connect'
-										? 'rain'
-										: group.title}
-						</button>
+						{group.title === 'Bulge' ? (
+							renderToggles(group.title)
+						) : (
+							<button
+								type='button'
+								onClick={() => {
+									setProfileOpen(true);
+									document
+										.querySelector(sections[group.title])
+										?.scrollIntoView({ block: group.title === 'About' ? 'start' : 'center' });
+								}}
+							>
+								Show{' '}
+								{group.title === 'Globe'
+									? 'globe'
+									: group.title === 'Keycap placement'
+										? 'keycap'
+										: group.title === 'Connect'
+											? 'rain'
+											: group.title}
+							</button>
+						)}
 						{group.controls
 							.filter(([key]) => !(target === 'mobile' && key === 'matrixPortraitSize'))
 							.map(([key, label, unit]) => (
@@ -259,7 +306,7 @@ export default function ModalSettingsPanel() {
 										value={Number(values[key].toFixed(4))}
 										onChange={event => {
 											if (event.target.value !== '')
-												updateSettings({ [key]: event.target.valueAsNumber });
+												updateNumber(group.title, key, event.target.valueAsNumber);
 										}}
 									/>
 									<input
@@ -269,31 +316,11 @@ export default function ModalSettingsPanel() {
 										max={ranges[key][1]}
 										step={ranges[key][2]}
 										value={values[key]}
-										onChange={event => updateSettings({ [key]: event.target.valueAsNumber })}
+										onChange={event => updateNumber(group.title, key, event.target.valueAsNumber)}
 									/>
 								</div>
 							))}
-						{(!['Globe', 'Keycap placement'].includes(group.title)
-							? []
-							: group.title === 'Globe'
-								? [
-										['globeFollow', 'Mouse movement'],
-										['globePulse', 'Dot pulse'],
-									]
-								: [
-										['keycapTilt', 'Mouse tilt'],
-										['keycapSound', 'Click sound'],
-									]
-						).map(([key, label]) => (
-							<label className={s.toggle} key={key}>
-								<input
-									type='checkbox'
-									checked={Boolean(values[key as keyof typeof values])}
-									onChange={event => updateSettings({ [key]: event.target.checked })}
-								/>
-								{label}
-							</label>
-						))}
+						{group.title !== 'Bulge' && renderToggles(group.title)}
 					</fieldset>
 				))}
 				<div className={s.actions}>

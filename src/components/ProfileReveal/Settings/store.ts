@@ -5,8 +5,19 @@ import { mq } from '@tackl';
 // Defaults
 // ------------
 // NOTE • The profile panel's tunables, grouped by section (matrix rain, toolkits, awards,
-// keycap, globe, about). Units are shown beside each control in the settings panel.
+// keycap, globe, about) or shared by all of it (bulge). Units are shown beside each control in the settings panel.
 export const defaults = {
+	// On: the bulge below. Off: the one being tried out in the settings panel.
+	bulgeDefault: true,
+	bulgeHold: false,
+	bulgeMax: 0.25,
+	bulgePerSpeed: 0.08,
+	bulgeStiffness: 120,
+	bulgeDamping: 14,
+	bulgeEdge: 50,
+	bulgeRoundness: 2,
+	bulgeX: 0,
+	bulgeY: 0,
 	matrixSpeed: 1.9,
 	matrixBrightness: 0.95,
 	matrixGlow: 0.8,
@@ -75,6 +86,14 @@ export type NumberSetting = {
 
 // [min, max, step] for each numeric setting; values are clamped to these when applied
 export const ranges: Record<NumberSetting, [number, number, number]> = {
+	bulgeMax: [-0.6, 0.6, 0.01],
+	bulgePerSpeed: [0, 0.4, 0.005],
+	bulgeStiffness: [10, 400, 5],
+	bulgeDamping: [2, 60, 1],
+	bulgeEdge: [0, 100, 1],
+	bulgeRoundness: [1, 6, 0.1],
+	bulgeX: [-80, 80, 1],
+	bulgeY: [-80, 80, 1],
 	matrixSpeed: [0, 5, 0.1],
 	matrixBrightness: [0, 2, 0.05],
 	matrixGlow: [0, 2, 0.05],
@@ -137,6 +156,11 @@ export const getSettingsTarget = (): SettingsTarget => {
 };
 export const getSettingsFor = (target: SettingsTarget) => (target === 'mobile' ? mobileSettings : desktopSettings);
 export const getSettings = () => getSettingsFor(getSettingsTarget());
+// The bulge to draw. “Default bulge” shows the original and leaves the one being tried out alone.
+export const getBulge = () => {
+	const settings = getSettings();
+	return { ...(settings.bulgeDefault ? defaults : settings), bulgeHold: settings.bulgeHold };
+};
 export const getSavedSettings = () => ({ desktop: desktopSettings, mobile: mobileSettings });
 
 // The breakpoint listener is attached only while someone is subscribed

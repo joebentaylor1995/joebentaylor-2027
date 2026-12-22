@@ -20,6 +20,8 @@ struct Layer {
 	home: vec2f, // the panel's top left in the canvas
 	size: vec2f, // the panel's size
 	leftFall: f32, // how much of the dome is gone by the left edge
+	roundness: f32, // the power of its curve: 2 is a parabola
+	peak: vec2f, // its highest point, from -1 to 1 across the panel
 }
 
 struct Item {
@@ -75,8 +77,10 @@ fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u3
 	let point = placed.xy / placed.z;
 
 	let fromCentre = point / layer.size * 2.0 - 1.0;
-	let fall = vec2f(select(1.0, layer.leftFall, fromCentre.x < 0.0), 1.0);
-	let dome = max(vec2f(0.0), 1.0 - fall * fromCentre * fromCentre);
+	let isPast = fromCentre > layer.peak;
+	let fromPeak = abs(fromCentre - layer.peak) / select(1.0 + layer.peak, 1.0 - layer.peak, isPast);
+	let fall = vec2f(select(layer.leftFall, 1.0, isPast.x), 1.0);
+	let dome = max(vec2f(0.0), 1.0 - fall * pow(fromPeak, vec2f(layer.roundness)));
 	// The GPU divides by w (the distance to the viewer), which is what makes near parts bigger
 	let w = 1.0 - layer.bulge * dome.x * dome.y;
 	let centre = layer.home + layer.size * 0.5;

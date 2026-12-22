@@ -11,6 +11,11 @@
 	width: calc(min(100%, 97.1rem) * 1.1);
 	height: 100dvh;
 	pointer-events: none;
+
+	// Trying out bulges (?modalSettings) can take the edge further
+	[data-modal-settings] ~ & {
+		width: 100%;
+	}
 }
 
 .canvas {
