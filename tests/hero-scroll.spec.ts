@@ -128,12 +128,14 @@ test('fast gestures alternate the rendered colour portrait and release sustained
 	// Scroll once the loader has revealed the page, as a visitor would (it covers the hero until then)
 	await expect(page.locator('[data-loader-overlay]')).toBeHidden({ timeout: 30_000 });
 	const canvas = effect.locator('canvas');
-	// One wheel event per animation frame for 60 frames (about a second of continuous scrolling at 60fps).
+	// One wheel event per animation frame, for at least 60 frames and 1.2s of continuous scrolling: on a fast
+	// screen 60 frames alone end before the pulse has had time to fall back.
 	// Paced by frames rather than 16ms timers: on a loaded runner the timers stretched to 100-250ms each,
 	// which made one gesture take over 20s and split it into many gestures at the renderer's 0.35s gap.
 	const gesture = async (delta: number) =>
 		canvas.evaluate(async (element, amount) => {
-			for (let i = 0; i < 60; i++) {
+			const start = performance.now();
+			for (let i = 0; i < 60 || performance.now() - start < 1200; i++) {
 				element.dispatchEvent(new WheelEvent('wheel', { deltaY: amount, bubbles: true }));
 				await new Promise(requestAnimationFrame);
 			}

@@ -12,8 +12,12 @@ for (const route of ['profile', 'contact']) {
 		await expect(page.locator('[data-site-loader]')).toHaveAttribute('data-complete', 'true', { timeout: 20000 });
 		const modal = route === 'profile' ? page.locator('#profile-panel') : page.getByRole('dialog');
 		await expect(modal).toBeVisible();
+		// The open panel makes the header behind it inert, which hides its button from role queries
 		if (route === 'profile')
-			await expect(page.getByRole('button', { name: 'Open Profile' })).toHaveAttribute('aria-expanded', 'true');
+			await expect(page.getByRole('button', { name: 'Open Profile', includeHidden: true })).toHaveAttribute(
+				'aria-expanded',
+				'true'
+			);
 		await expect(page).toHaveURL(new RegExp(`/${route}/$`));
 		await page.reload();
 		await expect(page.locator('[data-site-loader]')).toHaveAttribute('data-complete', 'true', { timeout: 20000 });
@@ -34,7 +38,10 @@ test('header modal URLs support browser back and forward', async ({ page }) => {
 	await page.goForward();
 	await expect(page).toHaveURL(/\/profile\/$/);
 	await expect(page.locator('#profile-panel')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Open Profile' })).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByRole('button', { name: 'Open Profile', includeHidden: true })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
 });
 
 // Protects closing Contact: it returns to the page it was opened from, with the scene underneath kept
