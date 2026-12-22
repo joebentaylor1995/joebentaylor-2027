@@ -12,10 +12,10 @@ function* wordRuns(node: Text, apart: boolean) {
 		range.setStart(node, match.index);
 		range.setEnd(node, end);
 		if (!apart && range.getClientRects().length === 1) {
-			yield { text: match[0], box: range.getBoundingClientRect() };
+			yield { text: match[0], box: range.getBoundingClientRect(), index: match.index };
 			continue;
 		}
-		let run: { text: string; box: DOMRect } | undefined;
+		let run: { text: string; box: DOMRect; index: number } | undefined;
 		for (let index = match.index; index < end; index++) {
 			range.setStart(node, index);
 			range.setEnd(node, index + 1);
@@ -23,7 +23,7 @@ function* wordRuns(node: Text, apart: boolean) {
 			if (run && !apart && Math.abs(run.box.top - box.top) < 1) run.text += node.data[index];
 			else {
 				if (run) yield run;
-				run = { text: node.data[index], box };
+				run = { text: node.data[index], box, index };
 			}
 		}
 		if (run) yield run;
@@ -32,6 +32,8 @@ function* wordRuns(node: Text, apart: boolean) {
 
 // Exports
 // ------------
+export const isChromium = 'userAgentData' in navigator;
+
 export const hasOwnText = (element: Element) => ownTextNodes(element).length > 0;
 
 // Sizes a canvas to cover `bounds` (viewport px, on whole device pixels), ready to paint in CSS px
@@ -56,11 +58,19 @@ export function paintText(context: CanvasRenderingContext2D, element: Element, b
 	const ascent = Math.round(context.measureText('x').fontBoundingBoxAscent);
 	setFont(size);
 	context.letterSpacing = css.letterSpacing === 'normal' ? '0px' : css.letterSpacing;
+	const cased = (text: string) => (css.textTransform === 'uppercase' ? text.toUpperCase() : text);
 	for (const node of ownTextNodes(element)) {
-		for (const { text, box } of wordRuns(node, css.fontVariantNumeric !== 'normal')) {
+		let line = { top: Number.NaN, left: 0, index: 0 };
+		for (const { text, box, index } of wordRuns(node, css.fontVariantNumeric !== 'normal')) {
 			const baseline = Math.round((box.top - anchorTop) * scale + ascent) / scale + anchorTop - bounds.top;
-			const cased = css.textTransform === 'uppercase' ? text.toUpperCase() : text;
-			context.fillText(cased, box.left - bounds.left, baseline);
+			if (box.top !== line.top) line = { top: box.top, left: box.left, index };
+			// Safari reports a word's left rounded down to a whole pixel, which would leave uneven gaps.
+			// Measuring from the start of the line puts the fraction back. Chrome's is already exact.
+			const measured = isChromium
+				? box.left
+				: line.left + context.measureText(cased(node.data.slice(line.index, index))).width;
+			const left = Math.abs(measured - box.left) < 1 ? measured : box.left;
+			context.fillText(cased(text), left - bounds.left, baseline);
 		}
 	}
 }

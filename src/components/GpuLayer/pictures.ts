@@ -3,7 +3,7 @@
 import { decodeTextureImage } from '@utils/webgl';
 import { toGradient } from './css';
 import { MIP_SHADER } from './shaders';
-import { paintIcon, paintText, prepareRaster } from './text';
+import { isChromium, paintIcon, paintText, prepareRaster } from './text';
 import type { LayerNode } from './tree';
 
 // Constants
@@ -56,11 +56,11 @@ export function createPictures(
 
 	// SECTION • Text and icons
 	// In the page (unseen) so its text takes font smoothing from CSS. macOS thickens canvas text
-	// unless told not to, and the panel's own text isn't thickened.
+	// unless told not to. Chrome doesn't thicken the panel's own text; Safari does.
 	const createRaster = (willReadFrequently: boolean) => {
 		const raster = document.createElement('canvas');
 		raster.hidden = true;
-		raster.style.setProperty('-webkit-font-smoothing', 'antialiased');
+		if (isChromium) raster.style.setProperty('-webkit-font-smoothing', 'antialiased');
 		canvas.after(raster);
 		const context = raster.getContext('2d', { willReadFrequently });
 		if (!context) throw new Error('No 2D canvas for text');
@@ -143,26 +143,30 @@ export function createPictures(
 	// The About sequence repeats its portraits, so each file is decoded and uploaded once
 	const photos = new Map<string, Promise<GPUBindGroup | null>>();
 	const shared: GPUTexture[] = [];
-	const loadPhoto = (image: HTMLImageElement) => {
-		const url = image.currentSrc || image.src;
+	const loadPhoto = (element: HTMLImageElement) => {
+		const url = element.currentSrc || element.src;
 		const known = photos.get(url);
 		if (known) return known;
-		const photo = decodeTextureImage(image)
-			.then(source => {
+		const photo = decodeTextureImage(element)
+			.then(async image => {
+				// Safari refuses an <img> here, or copies only its top-left corner
+				const source = image instanceof ImageBitmap ? image : await createImageBitmap(image);
 				if (signal.aborted) return null;
-				const width = source instanceof ImageBitmap ? source.width : source.naturalWidth;
-				const height = source instanceof ImageBitmap ? source.height : source.naturalHeight;
+				const { width, height } = source;
 				const texture = createTexture(width, height, Math.floor(Math.log2(Math.max(width, height))) + 1);
 				device.queue.copyExternalImageToTexture({ source }, { texture, premultipliedAlpha: true }, [
 					width,
 					height,
 				]);
-				if (source instanceof ImageBitmap) source.close();
+				source.close();
 				buildMips(texture);
 				shared.push(texture);
 				return bind(texture);
 			})
-			.catch(() => null);
+			.catch(error => {
+				console.warn('GpuLayer: a photo could not be drawn', error);
+				return null;
+			});
 		photos.set(url, photo);
 		return photo;
 	};
