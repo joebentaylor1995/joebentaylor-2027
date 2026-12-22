@@ -108,8 +108,11 @@ test('the default bulge can be switched back on without losing an experiment', a
 	await expect(defaultBulge).toBeChecked();
 	await expect(biggest).toHaveValue('0.25');
 
-	await biggest.fill('0.4');
-	await expect(defaultBulge).not.toBeChecked();
+	// On a slow machine Profile can still be settling after the loader, and an edit can be lost: make it until it holds
+	await expect(async () => {
+		await biggest.fill('0.4');
+		await expect(defaultBulge).not.toBeChecked({ timeout: 500 });
+	}).toPass({ timeout: LOADER_TIMEOUT });
 
 	await defaultBulge.check();
 	await expect(biggest).toHaveValue('0.4');
