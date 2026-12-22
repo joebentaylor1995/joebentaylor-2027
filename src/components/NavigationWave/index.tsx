@@ -172,7 +172,7 @@ function playSceneReveal(name: string, pathname: string) {
 		// The ribbon's `data-ready` alone is one that failed to load: nothing more to wait for.
 		// The hero's flag is also cleared when its scene restarts, which is not it being ready.
 		const observer = new MutationObserver(() => {
-			if (toProjects || sceneReady()) proceed();
+			if (toProjects || scene.dataset.liquidReady) proceed();
 		});
 		observer.observe(scene, {
 			attributes: true,
@@ -184,6 +184,8 @@ function playSceneReveal(name: string, pathname: string) {
 			window.clearTimeout(deadline);
 			delete root.dataset.navigationHeld;
 		};
+		// The hero's scene has already failed to start
+		if (scene.dataset.liquidReady) proceed();
 	}
 
 	// Runs once, whether the fade finishes, fails, or React cancels the transition

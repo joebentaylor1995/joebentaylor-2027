@@ -60,8 +60,9 @@ const MAX_QUEUED_SEGMENTS = 24;
 const DIRECTION_VELOCITY_THRESHOLD = 0.005;
 // Caps the sim step so a long frame can't destabilise it
 const MAX_SIM_DT = 0.025;
-// The sim runs for this many seconds after the last pointer movement, then idles
-const FLUID_ACTIVE_SECONDS = 12;
+// The sim runs for this many seconds after the last pointer movement, then idles. At the saved
+// persistence (57) the last ripple has left the picture by then; a higher one needs longer.
+const FLUID_ACTIVE_SECONDS = 8;
 // Pointer segments shorter than this (CSS px) are skipped
 const MIN_SPLAT_DISTANCE = 0.2;
 const SPLAT_RADIUS_SCALE = 0.65;

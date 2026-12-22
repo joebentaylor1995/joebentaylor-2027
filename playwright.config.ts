@@ -23,12 +23,16 @@ export default defineConfig({
 	workers: process.env.CI ? 1 : undefined,
 	use: {
 		baseURL,
-		// NOTE • Sandboxed environments (agent containers, locked-down CI) often
-		// ship a system Chromium instead of allowing downloads — point
-		// PLAYWRIGHT_CHROMIUM_PATH at it to skip `playwright install` entirely
-		...(process.env.PLAYWRIGHT_CHROMIUM_PATH && {
-			launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH },
-		}),
+		launchOptions: {
+			// NOTE • The test browser has no graphics card, and without one the heroes stay plain HTML
+			// (failIfMajorPerformanceCaveat). Asking for the software renderer by name makes Chrome count
+			// it as one, so the WebGL heroes are still tested.
+			args: ['--disable-gpu', '--use-angle=swiftshader'],
+			// NOTE • Sandboxed environments (agent containers, locked-down CI) often
+			// ship a system Chromium instead of allowing downloads — point
+			// PLAYWRIGHT_CHROMIUM_PATH at it to skip `playwright install` entirely
+			executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
+		},
 	},
 	webServer: {
 		// CI builds in an earlier step; locally, build fresh so the test
