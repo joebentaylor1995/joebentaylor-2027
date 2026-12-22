@@ -4,6 +4,7 @@
 // ------------
 import { GlobalContext } from '@parts/Contexts';
 import { PerformanceContext } from '@parts/Contexts/Performance';
+import GpuLayer from '@parts/GpuLayer';
 import { DESKTOP_HOVER_QUERY, touchOnlyEventsTarget } from '@utils/desktopHover';
 import { smoothFrameTime } from '@utils/frameClock';
 import { preloadNearbyMedia, warmImages } from '@utils/preloadNearbyMedia';
@@ -478,6 +479,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 				inert={!active}
 			>
 				<div ref={panelContentRef} className={s.panelContent}>
+					<GpuLayer active={profilePresent || keptPresent} />
 					<div className={s.toolbar}>
 						<button
 							ref={closeRef}

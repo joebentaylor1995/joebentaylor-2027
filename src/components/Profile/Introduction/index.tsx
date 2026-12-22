@@ -18,7 +18,7 @@ interface IntroductionProps {
 const Introduction = ({ eyebrow, titleLines, paragraphs }: IntroductionProps) => {
 	// Render
 	return (
-		<section className={s.jacket}>
+		<section className={s.jacket} data-gpu-section>
 			<Grid columnsDesktop={8}>
 				<Col as='hgroup' l='1/9' className={s.header}>
 					<SpecialHeading tag='h2' text={eyebrow} revealOnOpen />

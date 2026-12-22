@@ -1,0 +1,20 @@
+// Styles: GpuLayer
+// ------------
+
+// NOTE • Takes no space and sticks to the top of the panel, so the canvas always covers what is
+// on screen. It sits over the sections and under the toolbar, which comes later at the same z-index.
+.jacket {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	height: 0;
+	pointer-events: none;
+}
+
+.canvas {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100dvh;
+}
