@@ -18,7 +18,7 @@ const isOff = typeof window !== 'undefined' && new URLSearchParams(window.locati
 // Component
 // ------------
 // EXPERIMENT • Draws a copy of every [data-gpu-section] in the panel with WebGPU, in exactly the
-// same place as the HTML, and curves it with scroll speed. The HTML stays in charge of layout,
+// same place as the HTML, and bulges it towards you with scroll speed. The HTML stays in charge of layout,
 // links and screen readers. Without WebGPU, or with reduced motion, the HTML simply shows.
 const GpuLayer = ({ active }: I.GpuLayerProps) => {
 	// Context

@@ -1,18 +1,19 @@
 // Constants
 // ------------
-// Vertical slices each quad is cut into, so its edges follow the curve
-export const SLICES = 32;
+// Cells along each side of an element's mesh, so its surface follows the bulge
+const CELLS = 24;
+export const MESH_VERTICES = CELLS * CELLS * 6;
 
 // Exports
 // ------------
-// One quad per HTML element, laid out in CSS px from the canvas's top left. The curve is a
-// parabola across the panel: nothing at the sides, `bend` px at the centre. curveAt() in
-// engine.ts is the same curve for elements still drawn by the browser.
+// One mesh per HTML element, laid out in CSS px from the canvas's top left. The panel's surface is a
+// dome seen in perspective: flat at the panel's edges, and at the centre `bulge` of the way from
+// the screen to the viewer. domeAt() in engine.ts is the same dome for elements the browser draws.
 export const LAYER_SHADER = /* wgsl */ `
 struct Layer {
 	size: vec2f,
 	ratio: f32,
-	bend: f32,
+	bulge: f32,
 	accent: vec4f,
 }
 
@@ -37,7 +38,7 @@ struct Varyings {
 @group(0) @binding(2) var artSampler: sampler;
 @group(1) @binding(0) var art: texture_2d<f32>;
 
-// Room around each quad for the smoothed edge
+// Room around each element for the smoothed edge
 const BLEED = 1.0;
 // Keeps shrunken photos as crisp as the browser draws them
 const MIP_BIAS = -0.5;
@@ -48,15 +49,18 @@ const UNFILLED = 0.2;
 
 @vertex
 fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> Varyings {
+	const CORNERS = array(vec2u(0, 0), vec2u(1, 0), vec2u(0, 1), vec2u(0, 1), vec2u(1, 0), vec2u(1, 1));
 	let item = items[index];
-	let along = vec2f(f32(corner / 2u) / ${SLICES}.0, f32(corner % 2u));
+	let cell = corner / 6u;
+	let along = vec2f(vec2u(cell % ${CELLS}u, cell / ${CELLS}u) + CORNERS[corner % 6u]) / ${CELLS}.0;
 	let offset = along * (item.rect.zw + 2.0 * BLEED) - BLEED;
 	let point = item.rect.xy + offset;
-	let across = clamp(point.x / layer.size.x, 0.0, 1.0);
-	let y = point.y + layer.bend * 4.0 * across * (1.0 - across);
+	let fromCentre = point / layer.size * 2.0 - 1.0;
+	let dome = max(vec2f(0.0), 1.0 - fromCentre * fromCentre);
 
 	var out: Varyings;
-	out.position = vec4f(point.x / layer.size.x * 2.0 - 1.0, 1.0 - y / layer.size.y * 2.0, 0.0, 1.0);
+	// The GPU divides by w (the distance to the viewer), which is what makes near parts bigger
+	out.position = vec4f(fromCentre.x, -fromCentre.y, 0.0, 1.0 - layer.bulge * dome.x * dome.y);
 	out.uv = item.uv.xy + offset / item.rect.zw * item.uv.zw;
 	out.point = point;
 	out.index = index;
@@ -77,7 +81,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
 		colour = wave * colour.a;
 	}
 
-	// Clipped before the curve, so an overflow: hidden edge bends with what it clips
+	// Clipped on the flat page, so an overflow: hidden edge bulges with what it clips
 	let inside = min(in.point - item.clip.xy, item.clip.zw - in.point);
 	let coverage = saturate(min(inside.x, inside.y) * layer.ratio + 0.5);
 	return colour * item.opacity * coverage;

@@ -3,23 +3,26 @@
 import { frameStep } from '@utils/frameClock';
 import { decodeTextureImage } from '@utils/webgl';
 import { gsap } from 'gsap';
-import { LAYER_SHADER, MIP_SHADER, SLICES } from './shaders';
+import { LAYER_SHADER, MESH_VERTICES, MIP_SHADER } from './shaders';
 import { paintText } from './text';
 
 // Constants
 // ------------
-// The curve: px the centre lags per px/ms of scroll speed, up to a limit, and the spring that
-// carries it there and back (a little under critical damping, so it settles with one soft overshoot)
-const BEND_PER_SPEED = 22;
-const MAX_BEND = 70;
+// The bulge: how far the centre comes towards the viewer (0 is the screen, 1 their eye) per px/ms of
+// scroll speed, up to a limit. The spring that carries it there and back is a little under critical
+// damping, so it settles with one soft overshoot.
+const BULGE_PER_SPEED = 0.08;
+const MAX_BULGE = 0.25;
 const SPRING_STIFFNESS = 120;
 const SPRING_DAMPING = 14;
 const LONGEST_STEP = 1 / 30;
-const AT_REST = 0.02;
+const AT_REST = 1e-4;
 
 const MAX_RATIO = 2;
 // Room for glyphs that overhang their line box, as a share of the font size
 const TEXT_PAD = 0.3;
+// How far off screen (px) an element is still drawn, for those overhanging glyphs
+const OFF_SCREEN = 40;
 const NO_CLIP = 1e5;
 const FLOATS_PER_ITEM = 16;
 const LAYER_FLOATS = 8;
@@ -68,10 +71,8 @@ const getDevice = () => {
 	return shared;
 };
 
-// The shader's curve, 0 at the sides and 1 at the centre
-const curveAt = (across: number) => 4 * across * (1 - across);
-
-const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+// The shader's dome, from -1 to 1 across the panel: 0 at its edges, 1 at the centre
+const domeAt = (x: number, y: number) => Math.max(0, 1 - x * x) * Math.max(0, 1 - y * y);
 
 // Hides an element's own pixels but keeps its layout, clicks, text selection and accessibility.
 // The heading's icon needs `visibility`: its finished reveal animation overrides opacity.
@@ -138,7 +139,6 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 					},
 				],
 			},
-			primitive: { topology: 'triangle-strip' },
 		}),
 		device.createRenderPipelineAsync({
 			layout: 'auto',
@@ -340,27 +340,27 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 	// SECTION • Frame loop
 	const layerData = new Float32Array(LAYER_FLOATS);
 	const previousData = new Float32Array(itemData.length);
-	let bend = 0;
-	let bendSpeed = 0;
+	let bulge = 0;
+	let bulgeSpeed = 0;
 	let lastScroll = scroller.scrollTop;
 
-	const stepCurve = () => {
+	const stepBulge = () => {
 		const elapsed = frameStep();
 		const scroll = scroller.scrollTop;
-		const speed = elapsed ? (scroll - lastScroll) / elapsed : 0;
+		const speed = elapsed ? Math.abs(scroll - lastScroll) / elapsed : 0;
 		lastScroll = scroll;
 
-		const target = clamp(speed * BEND_PER_SPEED, MAX_BEND);
+		const target = Math.min(speed * BULGE_PER_SPEED, MAX_BULGE);
 		const step = Math.min(elapsed / 1000, LONGEST_STEP);
-		bendSpeed += ((target - bend) * SPRING_STIFFNESS - bendSpeed * SPRING_DAMPING) * step;
-		bend += bendSpeed * step;
-		if (!target && Math.abs(bend) < AT_REST && Math.abs(bendSpeed) < AT_REST) bend = bendSpeed = 0;
+		bulgeSpeed += ((target - bulge) * SPRING_STIFFNESS - bulgeSpeed * SPRING_DAMPING) * step;
+		bulge += bulgeSpeed * step;
+		if (!target && Math.abs(bulge) < AT_REST && Math.abs(bulgeSpeed) < AT_REST) bulge = bulgeSpeed = 0;
 	};
 
 	// Writes an element's box, clip and opacity as they are this frame; false when it is off screen
 	const measure = (item: Item, index: number, origin: DOMRect) => {
 		const box = item.element.getBoundingClientRect();
-		const isNear = box.bottom > origin.top - MAX_BEND * 2 && box.top < origin.bottom + MAX_BEND * 2;
+		const isNear = box.bottom > origin.top - OFF_SCREEN && box.top < origin.bottom + OFF_SCREEN;
 		if (!isNear || !box.width || !box.height) return false;
 
 		const x = box.left - origin.left;
@@ -393,14 +393,6 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 				];
 			}
 			if (!opacity || clip[2] <= clip[0] || clip[3] <= clip[1]) return false;
-			// A full-screen photo stretches by the bend as its edge meets the panel's, so no gap opens there
-			if (box.height > origin.height / 2) {
-				const above = Math.max(0, bend - Math.max(0, y));
-				const below = Math.max(0, -bend - Math.max(0, origin.bottom - box.bottom));
-				rect = [x, y - above, box.width, box.height + above + below];
-				clip[1] -= above;
-				clip[3] += below;
-			}
 		}
 
 		const isTitle = item.kind === 'title' ? 1 : 0;
@@ -409,9 +401,12 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 	};
 
 	const update = () => {
-		stepCurve();
+		stepBulge();
 		const origin = canvas.getBoundingClientRect();
 		if (!origin.width) return;
+
+		// Back to flat before anything is measured
+		for (const { element } of items) if (element.style.scale) element.style.scale = element.style.translate = '';
 
 		// One bitmap a frame: measuring a paragraph's lines is the slow part
 		const next = items.find(item => item.stale && !isRevealing(item));
@@ -422,20 +417,26 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 		for (const [index, item] of items.entries()) {
 			if (item.bindGroup && measure(item, index, origin)) visible.push(index);
 			if (item.bindGroup && !item.hidden) setHidden(item, true);
-			if (!item.bindGroup && item.element.dataset.revealTrigger) {
-				// Still drawn by the browser, so it only rides the curve
+			if (bulge && !item.bindGroup && item.element.dataset.revealTrigger) {
+				// Still drawn by the browser, so CSS moves it to where the dome would
 				const box = item.element.getBoundingClientRect();
-				const across = (box.left + box.width / 2 - origin.left) / origin.width;
-				item.element.style.translate = bend ? `0 ${bend * curveAt(across)}px` : '';
-			} else if (item.element.style.translate) item.element.style.translate = '';
+				const x = ((box.left + box.width / 2 - origin.left) / origin.width) * 2 - 1;
+				const y = ((box.top + box.height / 2 - origin.top) / origin.height) * 2 - 1;
+				const dome = domeAt(x, y);
+				if (!dome) continue;
+				const scale = 1 / (1 - bulge * dome);
+				const push = (scale - 1) / 2;
+				item.element.style.scale = String(scale);
+				item.element.style.translate = `${x * origin.width * push}px ${y * origin.height * push}px`;
+			}
 		}
 
 		// Nothing moved: leave the last frame up
-		const isSame = !dirty && layerData[3] === bend && itemData.every((value, i) => value === previousData[i]);
+		const isSame = !dirty && layerData[3] === bulge && itemData.every((value, i) => value === previousData[i]);
 		if (isSame) return;
 		dirty = false;
 		previousData.set(itemData);
-		layerData.set([origin.width, origin.height, ratio, bend, ...accent]);
+		layerData.set([origin.width, origin.height, ratio, bulge, ...accent]);
 		device.queue.writeBuffer(layerBuffer, 0, layerData);
 		device.queue.writeBuffer(itemBuffer, 0, itemData);
 
@@ -447,7 +448,7 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 		pass.setBindGroup(0, layerGroup);
 		for (const index of visible) {
 			pass.setBindGroup(1, items[index].bindGroup);
-			pass.draw((SLICES + 1) * 2, 1, 0, index);
+			pass.draw(MESH_VERTICES, 1, 0, index);
 		}
 		pass.end();
 		device.queue.submit([encoder.finish()]);
@@ -461,7 +462,7 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 		resize.disconnect();
 		for (const item of items) {
 			setHidden(item, false);
-			item.element.style.translate = '';
+			item.element.style.scale = item.element.style.translate = '';
 			if (item.kind !== 'image') item.texture?.destroy();
 		}
 		for (const photo of photos.values())
