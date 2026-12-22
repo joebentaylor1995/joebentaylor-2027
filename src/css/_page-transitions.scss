@@ -198,3 +198,9 @@
 		}
 	}
 }
+
+// NOTE • A page change that is still loading says so at the pointer: from the click, and for as
+// long as the page being left is held while the next scene loads (see SCENE_HOLD_LIMIT). Outside
+// the layer above and naming the root's attribute, so it outranks a link's or button's own cursor.
+html:root:is([data-navigation-pending], [data-navigation-held]),
+html:root:is([data-navigation-pending], [data-navigation-held]) * { cursor: progress; }

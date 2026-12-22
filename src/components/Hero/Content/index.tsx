@@ -1,17 +1,27 @@
 'use client';
 
+import { RIPPLE_CHANGED, RIPPLE_LAND, readRippleSettings, rippleTest } from '@parts/NavigationWave/ripple';
 // Imports
 // ------------
 import { isLoaderPending, LOADER_REVEAL } from '@parts/SiteLoader/events';
 import { MOBILE_COLOUR_DURATION } from '@parts/SiteLoader/mobile-intro';
 import SpecialHeading from '@parts/SpecialHeading';
+import { pageWave, SCENE_HOLD_LIMIT } from '@utils/navigationScene';
 import { splitStega } from '@utils/stega';
 import { useAnimation } from '@utils/useAnimation';
 import Grid from '@waffl';
 import { gsap } from 'gsap';
 import { useRouter } from 'next/navigation';
 import { Fragment, useLayoutEffect, useRef } from 'react';
-import { type IntroSettings, introDefaults, introReplays, introSettings, sceneIntros } from '../Background/scene-intro';
+import {
+	DESKTOP_ENTRANCE_DELAY,
+	type IntroSettings,
+	introDefaults,
+	introReplays,
+	introSettings,
+	pageRipples,
+	sceneIntros,
+} from '../Background/scene-intro';
 import { HERO_DESKTOP_QUERY } from '../layout';
 
 // Styles + Interfaces
@@ -27,7 +37,6 @@ const MARQUEE_INTRO_BOOST = 5;
 const COVER_REACH_X = 0.5;
 const COVER_REACH_Y = 0.52;
 const COVER_OVERSHOOT = 1.05;
-const DESKTOP_ENTRANCE_DELAY = 0.15;
 const PORTRAIT_AT = 0.3;
 const PORTRAIT_DURATION = 1.2;
 const MARQUEE_SETTLE_AT = 1.5;
@@ -81,7 +90,11 @@ const Content = ({ heading, description }: I.ContentProps) => {
 			// Reduced motion and mobile skip the water wave and portrait zoom (their values start at the end state)
 			const simpleIntro = reduced || !heroDesktop;
 			// Navigation has its own whole-page lens; first load and replay keep this wave.
-			let navigationIntro = !isLoaderPending();
+			// (unless the page change opens onto this hero with its loader reveal, see pageWave.reveal)
+			let navigationIntro = !isLoaderPending() && !pageWave.reveal;
+			// A page change's reveal takes its wave from the page ripple's settings rather than the
+			// intro's (see pageWave.settings); a replay is the intro again
+			let ripple = pageWave.reveal ? pageWave.settings : null;
 			// Where each intro value starts; with no wave, the wave's values begin at their end state
 			const introStart = (skipWave: boolean) => ({
 				portrait: skipWave ? 1 : 0,
@@ -206,8 +219,10 @@ const Content = ({ heading, description }: I.ContentProps) => {
 			hideEntrance({ transformOrigin: '50% 50%' });
 			resetCopyright();
 
+			// A page ripple set to start sooner than the entrance's own wait shortens that wait
+			const entranceDelay = Math.min(DESKTOP_ENTRANCE_DELAY, ripple?.start ?? DESKTOP_ENTRANCE_DELAY);
 			const tl = gsap.timeline({
-				delay: heroDesktop ? DESKTOP_ENTRANCE_DELAY : 0,
+				delay: heroDesktop ? entranceDelay : 0,
 				onUpdate: tick,
 				onComplete: () => {
 					entered.current = true;
@@ -227,6 +242,7 @@ const Content = ({ heading, description }: I.ContentProps) => {
 						ease: timing.ease,
 						onComplete: () => {
 							if (cover) cover.dataset.complete = 'true';
+							pageRipples.delete(host);
 						},
 					},
 					timing.start
@@ -301,7 +317,14 @@ const Content = ({ heading, description }: I.ContentProps) => {
 				const timing = config();
 				// Begin with the loader exit; colour settles just after both scales land.
 				if (!heroDesktop) tl.to(intro, { colour: 0, duration: MOBILE_COLOUR_DURATION, ease: 'sine.inOut' }, 0);
-				if (heroDesktop && !navigationIntro) addSceneTweens(timing);
+				if (heroDesktop && !navigationIntro) {
+					// The ripple counts its start from the page change; the timeline has already waited its delay
+					const wave = ripple
+						? { ...timing, ...ripple, start: Math.max(0, ripple.start - entranceDelay) }
+						: timing;
+					if (ripple) pageRipples.set(host, wave);
+					addSceneTweens(wave);
+				}
 				addTextTweens(timing);
 				addCopyrightTweens(timing);
 				measureTextWindow();
@@ -312,9 +335,8 @@ const Content = ({ heading, description }: I.ContentProps) => {
 			if (entered.current) tl.progress(1).pause();
 			else if (isLoaderPending()) tl.pause(0);
 
-			// Resets everything to the start and plays again; used by the loader reveal and the tweak panel
-			const replayIntro = () => {
-				navigationIntro = false;
+			// Resets everything to the start and builds the timeline again, paused there
+			const rebuild = () => {
 				tl.pause(0);
 				tl.clear();
 				resetCopyright();
@@ -323,9 +345,76 @@ const Content = ({ heading, description }: I.ContentProps) => {
 				if (cover && heroDesktop) delete cover.dataset.complete;
 				hideEntrance();
 				buildTimeline();
+			};
+
+			// Plays the intro again from the start; used by the loader reveal and the tweak panel
+			const replayIntro = () => {
+				navigationIntro = false;
+				ripple = null;
+				pageRipples.delete(host);
+				rebuild();
 				forceTick();
 				tl.restart();
 			};
+
+			// NOTE • The ripple tuner (?ripple, see rippleTest): holds this hero's page ripple at a point
+			// of the wave's travel time, redrawn with the saved settings as they change, and lets it
+			// play on from there when released. A ripple running freely only takes the tuner's speed.
+			let heldAt: number | null = null;
+			const holdRipple = (point: number | null) => {
+				if (!ripple) return;
+				const waveStart = Math.max(0, ripple.start - entranceDelay);
+				tl.timeScale(rippleTest.rate);
+				tl.pause(waveStart + (point ?? heldAt ?? 0) / ripple.speed);
+				heldAt = point;
+				forceTick();
+				if (point === null) tl.play();
+			};
+			const syncRippleTest = () => {
+				if (simpleIntro) return;
+				if (rippleTest.hold === null && heldAt === null) {
+					if (ripple) tl.timeScale(rippleTest.rate);
+					return;
+				}
+				navigationIntro = false;
+				ripple = readRippleSettings();
+				rebuild();
+				holdRipple(rippleTest.hold);
+			};
+			if (ripple && !entered.current && !isLoaderPending()) {
+				tl.timeScale(rippleTest.rate);
+				if (rippleTest.hold !== null) holdRipple(rippleTest.hold);
+			}
+			// NOTE • A page change onto a hero whose scene has not drawn yet is held on the page being
+			// left until it has (see SCENE_HOLD_LIMIT). The ripple waits with it, so it sets off over
+			// that page's frame, in a scene that can draw it, rather than opening from the dark cover.
+			let stopSceneWait = () => {};
+			if (ripple && !entered.current && !isLoaderPending() && host.dataset.liquidReady !== 'true') {
+				tl.pause(0);
+				const start = () => {
+					stopSceneWait();
+					// The tuner may be holding the ripple at a point of its own
+					if (heldAt === null && rippleTest.hold === null) tl.play();
+				};
+				const observer = new MutationObserver(() => {
+					if (host.dataset.liquidReady === 'true') start();
+				});
+				observer.observe(host, { attributes: true, attributeFilter: ['data-liquid-ready'] });
+				const deadline = window.setTimeout(start, SCENE_HOLD_LIMIT);
+				stopSceneWait = () => {
+					observer.disconnect();
+					window.clearTimeout(deadline);
+				};
+			}
+			// A held ripple finished at once, as the page is left (see landHeldRipple)
+			const landRipple = () => {
+				if (heldAt === null) return;
+				heldAt = null;
+				tl.progress(1);
+				forceTick();
+			};
+			window.addEventListener(RIPPLE_CHANGED, syncRippleTest);
+			window.addEventListener(RIPPLE_LAND, landRipple);
 
 			introReplays.set(host, () => {
 				tl.timeScale(1);
@@ -335,8 +424,12 @@ const Content = ({ heading, description }: I.ContentProps) => {
 			const revealLoader = () => replayIntro();
 			window.addEventListener(LOADER_REVEAL, revealLoader);
 			return () => {
+				stopSceneWait();
 				introReplays.delete(host);
+				pageRipples.delete(host);
 				window.removeEventListener(LOADER_REVEAL, revealLoader);
+				window.removeEventListener(RIPPLE_CHANGED, syncRippleTest);
+				window.removeEventListener(RIPPLE_LAND, landRipple);
 			};
 		},
 		{ scope: ref, dependencies: [heading, description, router], revertOnUpdate: true },

@@ -74,9 +74,12 @@ test('home and projects respond promptly and keep the wave moving on repeat visi
 	}
 });
 
-// Protects the first Projects visit on a slow ribbon: the transition wave starts straight away without
-// waiting for the ribbon posters, and the ribbon then fades in once its first frame is rendered.
-test('navigation starts while the ribbon loads, then fades in its first rendered frame', async ({ page }) => {
+// Protects the first Projects visit on a slow ribbon: the page change starts straight away, holds the
+// page being left under a loading cursor while the ribbon loads, and ripples onto the ribbon the
+// moment its first frame is rendered, rather than fading to a ribbon that turns up later.
+test('navigation holds with a loading cursor while the ribbon loads, then ripples onto its first frame', async ({
+	page,
+}) => {
 	// Runs in every frame. In the ribbon iframe, hold image src assignments until a test event releases them;
 	// in the top document, measure the time from a Projects click to the wave starting.
 	await page.addInitScript(() => {
@@ -134,21 +137,29 @@ test('navigation starts while the ribbon loads, then fades in its first rendered
 	expect(delay).toBeGreaterThan(0);
 	expect(delay).toBeLessThan(300);
 
-	// The ribbon stays hidden while the wave finishes
+	// The page being left is held, under a loading cursor, for as long as the ribbon is loading
+	await expect(page.locator('html')).toHaveAttribute('data-navigation-held', 'true');
+	await expect(page.locator('html')).toHaveCSS('cursor', 'progress');
 	await expect(frame).toHaveCSS('opacity', '0');
 	await expect(frame).not.toHaveAttribute('data-ready', 'true');
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
+	await page.waitForTimeout(1000);
+	await expect(page.locator('html')).toHaveAttribute('data-navigation-held', 'true');
+	await expect(page.locator('html')).toHaveAttribute('data-navigation-wave', 'running');
 
-	// Release the posters; the ribbon must fade in rather than pop. Every frame's opacity is recorded from
-	// before the release, so the short fade can't slip between two of Playwright's polls.
+	// Release the posters; the ribbon is shown at once, already covered by the page being left, and
+	// ripples out from there. Every frame's opacity is recorded from before the release, so a fade
+	// can't slip between two of Playwright's polls.
 	await page.evaluate(() => {
 		const root = document.documentElement;
-		const element = document.querySelector('iframe[title="Interactive projects"]');
+		const element = document.querySelector<HTMLIFrameElement>('iframe[title="Interactive projects"]');
 		if (!element) throw new Error('Missing ribbon frame');
 		const sample = () => {
 			const opacity = Number(getComputedStyle(element).opacity);
 			if (opacity > 0 && opacity < 1) root.dataset.testRibbonFaded = 'true';
-			if (opacity < 1) requestAnimationFrame(sample);
+			const wave = (element.contentWindow as (Window & { hostPageWave?: { active: boolean } }) | null)
+				?.hostPageWave;
+			if (opacity === 1 && wave?.active) root.dataset.testRibbonRippled = 'true';
+			if (opacity < 1 || root.dataset.navigationWave) requestAnimationFrame(sample);
 		};
 		requestAnimationFrame(sample);
 	});
@@ -157,8 +168,12 @@ test('navigation starts while the ribbon loads, then fades in its first rendered
 	await renderer.evaluate(() => window.dispatchEvent(new Event('test:release-posters')));
 	await expect(frame).toHaveAttribute('data-ribbon-ready', 'true', { timeout: 15_000 });
 	await expect(frame).toHaveCSS('opacity', '1');
-	await expect(page.locator('html')).toHaveAttribute('data-test-ribbon-faded', 'true');
-	await page.screenshot({ path: 'test-results/projects-late-fade.png' });
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-held', /.*/);
+	await expect(page.locator('html')).toHaveAttribute('data-test-ribbon-rippled', 'true');
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
+	await expect(page.locator('html')).not.toHaveAttribute('data-test-ribbon-faded', 'true');
+	await expect(page.locator('html')).toHaveCSS('cursor', 'auto');
+	await page.screenshot({ path: 'test-results/projects-late-ripple.png' });
 });
 
 // Protects the idle ribbon motion: drift speed is capped however long the page sits idle, and the

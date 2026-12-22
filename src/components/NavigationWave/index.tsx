@@ -6,9 +6,17 @@ import { GlobalContext } from '@parts/Contexts';
 import { isLoaderSettled, LOADER_SETTLED } from '@parts/SiteLoader/events';
 import { mq } from '@tackl';
 import { lockProjectScroll } from '@utils/lockProjectScroll';
-import { releaseNavigationScene } from '@utils/navigationScene';
+import {
+	fillsViewport,
+	flagSceneReveal,
+	pageWave,
+	releaseNavigationScene,
+	SCENE_HOLD_LIMIT,
+} from '@utils/navigationScene';
+import { gsap } from 'gsap';
 import { type ReactNode, use, useEffect, useMemo, useRef, ViewTransition } from 'react';
 import { waveEase } from './easing';
+import { RIPPLE_CHANGED, RIPPLE_LAND, readRippleSettings, rippleTest } from './ripple';
 import {
 	holdWave,
 	readWaveSettings,
@@ -19,13 +27,30 @@ import {
 	waveTimeline,
 } from './settings';
 import s from './styles.module.scss';
-import { edgeGuardTexture, lensEnvelope, lensScale, prepareTextures, waveTexture } from './texture';
+import { edgeGuardTexture, lensStrength, prepareTextures, waveTexture } from './texture';
 
 // Constants
 // ------------
 // NOTE • Phones swap the wave for a plain crossfade, animated in CSS (src/css/_page-transitions.scss).
 // Cleanup drops data-navigation-wave, which switches that CSS off, so keep the two durations in step.
 const CROSSFADE_DURATION = 600;
+const PROJECTS_RIBBON = 'iframe[title="Interactive projects"]';
+const HERO_COVER = '[data-scene-cover]';
+// NOTE • How long the old page takes to fade to the incoming scene's cover, when a page change opens
+// onto a scene's own reveal (see playSceneReveal). That cover is the old page's own last frame when
+// the scene has it, so only what is not in that frame (the old page's labels) is seen to fade. It
+// is over by the time the wave sets off (the page ripple's `start`), but never takes longer than this.
+const SCENE_FADE = 250;
+const SCENE_FADE_MIN = 50;
+
+// State
+// ------------
+// The projects ribbon's reveal in flight, so the next page change can stop it
+let ribbonReveal: gsap.core.Tween | null = null;
+// How far through its travel time that reveal is (0–1), eased into pageWave.progress, and whether
+// one is under way: from a ripple setting off (or the tuner holding one) until it lands
+const ribbonClock = { time: 1 };
+let ribbonRevealing = false;
 
 // Helpers
 // ------------
@@ -41,6 +66,144 @@ function prepareLens(settings: WaveSettings, map: SVGFEImageElement | null, guar
 	setAttributeIfChanged(guard, 'href', edgeGuardTexture(settings, innerWidth, innerHeight));
 	setAttributeIfChanged(guard, 'width', String(innerWidth));
 	setAttributeIfChanged(guard, 'height', String(innerHeight));
+}
+
+// Runs the ribbon's reveal on from where its clock stands, with the page ripple's settings: after
+// `delay` seconds and at the tuner's speed, or frozen at the point the tuner holds (see rippleTest)
+function driveRibbon(delay = 0) {
+	const ripple = pageWave.settings ?? readRippleSettings();
+	const ease = gsap.parseEase(ripple.ease);
+	ribbonReveal?.kill();
+	ribbonReveal = null;
+	ribbonRevealing = true;
+	pageWave.settings = ripple;
+	pageWave.active = true;
+	if (rippleTest.hold !== null) ribbonClock.time = rippleTest.hold;
+	pageWave.progress = ease(ribbonClock.time);
+	if (rippleTest.hold !== null) return;
+	ribbonReveal = gsap
+		.to(ribbonClock, {
+			time: 1,
+			duration: (1 - ribbonClock.time) / ripple.speed,
+			ease: 'none',
+			delay,
+			onUpdate: () => {
+				pageWave.progress = ease(ribbonClock.time);
+			},
+			onComplete: () => {
+				ribbonRevealing = false;
+				pageWave.active = false;
+				// The tuner holds on to the old page's frame, to ripple over it again
+				if (!rippleTest.open) pageWave.backdrop = null;
+			},
+		})
+		.timeScale(rippleTest.rate);
+}
+
+// NOTE • A page change onto the homepage or the projects page: the same reveal as a first load,
+// rippling out over the page being left. The incoming scene covers itself with that page's last
+// frame (see pageWave.backdrop; its dark cover when there is none), then opens through its own
+// water ring, exactly as it does behind the site loader. The hero plays it on its intro timeline
+// (it was told at the click, see pageWave.reveal); the ribbon's is driven from here, with the
+// settings and timing the loader drives it with. Returns the transition's cancel function.
+function playSceneReveal(name: string, pathname: string) {
+	const root = document.documentElement;
+	wavePreview.clear?.();
+	// Set before the wave's attribute, so the incoming scene keeps drawing rather than freezing
+	pageWave.active = true;
+	root.dataset.navigationWave = 'running';
+	root.dataset.navigationWaveLens = 'false';
+	const releaseScroll = lockProjectScroll();
+
+	ribbonReveal?.kill();
+	ribbonReveal = null;
+	const ribbon = document.querySelector<HTMLElement>(PROJECTS_RIBBON);
+	const toProjects = /^\/projects\/?$/.test(pathname);
+	// The scene the page change opens onto, and whether it is loaded and drawing
+	const scene = toProjects ? ribbon : document.querySelector<HTMLElement>(HERO_COVER)?.parentElement;
+	const sceneReady = () =>
+		toProjects ? ribbon?.dataset.ribbonReady === 'true' : scene?.dataset.liquidReady === 'true';
+	let drivesRibbon = toProjects && sceneReady();
+	// A scene still loading: the page change waits for it (see SCENE_HOLD_LIMIT)
+	const awaitsScene = !!scene && !sceneReady();
+	// The old page's frame only lines up with a scene that fills the viewport
+	if (!scene || !fillsViewport(scene)) pageWave.backdrop = null;
+	const ripple = pageWave.settings ?? readRippleSettings();
+	pageWave.settings = ripple;
+	const fade = Math.max(SCENE_FADE_MIN, Math.min(SCENE_FADE, ripple.start * 1000));
+	ribbonRevealing = false;
+	// The ribbon's first frame under the page change must already be covered, so the reveal starts
+	// from nothing whether it sets off now or once the ribbon is ready
+	if (toProjects && scene) {
+		ribbonClock.time = 0;
+		pageWave.progress = 0;
+	}
+	if (drivesRibbon) driveRibbon(ripple.start);
+
+	const animations = [
+		root.animate([{ opacity: 0 }, { opacity: 1 }], {
+			duration: fade,
+			easing: 'ease-out',
+			fill: 'both',
+			pseudoElement: `::view-transition-new(${name})`,
+		}),
+		root.animate([{ opacity: 1 }, { opacity: 1 }], {
+			duration: fade,
+			pseudoElement: `::view-transition-old(${name})`,
+		}),
+	];
+
+	// Hold the page being left, as the transition's own snapshot of it, until the scene can draw
+	let stopWaiting = () => {};
+	if (awaitsScene && scene) {
+		for (const animation of animations) animation.pause();
+		root.dataset.navigationHeld = 'true';
+		const proceed = () => {
+			stopWaiting();
+			drivesRibbon = toProjects && sceneReady();
+			if (drivesRibbon) driveRibbon(ripple.start);
+			else if (!sceneReady()) {
+				// No scene to ripple: it appears on its own, from its own cover, if it does load
+				pageWave.backdrop = null;
+				if (toProjects) pageWave.progress = 1;
+			}
+			for (const animation of animations) animation.play();
+		};
+		// The ribbon's `data-ready` alone is one that failed to load: nothing more to wait for.
+		// The hero's flag is also cleared when its scene restarts, which is not it being ready.
+		const observer = new MutationObserver(() => {
+			if (toProjects || sceneReady()) proceed();
+		});
+		observer.observe(scene, {
+			attributes: true,
+			attributeFilter: toProjects ? ['data-ribbon-ready', 'data-ready'] : ['data-liquid-ready'],
+		});
+		const deadline = window.setTimeout(proceed, SCENE_HOLD_LIMIT);
+		stopWaiting = () => {
+			observer.disconnect();
+			window.clearTimeout(deadline);
+			delete root.dataset.navigationHeld;
+		};
+	}
+
+	// Runs once, whether the fade finishes, fails, or React cancels the transition
+	let cleaned = false;
+	const cleanup = () => {
+		if (cleaned) return;
+		cleaned = true;
+		stopWaiting();
+		pageWave.reveal = false;
+		// The ribbon's reveal outlives the fade: its tween lets the scene go when it lands
+		if (!drivesRibbon) pageWave.active = false;
+		releaseScroll();
+		delete root.dataset.navigationWave;
+		delete root.dataset.navigationWaveLens;
+	};
+	void animations[0].finished.then(cleanup, cleanup);
+	return () => {
+		cleanup();
+		for (const animation of animations) animation.cancel();
+	};
 }
 
 // One frame of the wave: the reveal mask and the lens, for a point (0–1) through it.
@@ -81,8 +244,8 @@ function paintWave(
 	setAttributeIfChanged(map, 'width', String(size * 2));
 	setAttributeIfChanged(map, 'height', String(size * 2));
 
-	// Lens strength, from the same eased point as the radius (see lensEnvelope)
-	setAttributeIfChanged(displacement, 'scale', String(lensScale(settings, height) * lensEnvelope(eased)));
+	// Lens strength, from the same eased point as the radius and capped so it never folds the page (see lensStrength)
+	setAttributeIfChanged(displacement, 'scale', String(lensStrength(settings, height, size, eased)));
 }
 
 // Component
@@ -107,6 +270,45 @@ export default function NavigationWave({ children }: { children: ReactNode }) {
 		previous.current = pathname;
 		releaseNavigationScene();
 	}, [pathname]);
+
+	// Back and forward have no click to flag a scene's reveal (see pageWave.reveal), so flag it as
+	// the history entry changes, before the new page renders
+	useEffect(() => {
+		const flagReveal = () => flagSceneReveal(location.pathname);
+		window.addEventListener('popstate', flagReveal);
+		return () => window.removeEventListener('popstate', flagReveal);
+	}, []);
+
+	// The ripple tuner (?ripple) holding, scrubbing or retiming the projects ribbon's reveal: the
+	// ribbon is driven from here (the hero follows the same event on its own timeline)
+	useEffect(() => {
+		const syncRippleTest = () => {
+			const ribbon = document.querySelector<HTMLIFrameElement>(PROJECTS_RIBBON);
+			if (!/^\/projects\/?$/.test(location.pathname) || ribbon?.dataset.ribbonReady !== 'true') return;
+			// Nothing in flight, and nothing to hold
+			if (!ribbonRevealing && rippleTest.hold === null) return;
+			pageWave.settings = readRippleSettings();
+			driveRibbon();
+			// A resting ribbon only draws when asked to
+			(ribbon.contentWindow as (Window & { requestRender?: () => void }) | null)?.requestRender?.();
+		};
+		// A held ripple finished at once, as the page is left (see landHeldRipple)
+		const landRipple = () => {
+			if (!ribbonRevealing) return;
+			ribbonReveal?.kill();
+			ribbonReveal = null;
+			ribbonRevealing = false;
+			ribbonClock.time = 1;
+			pageWave.progress = 1;
+			pageWave.active = false;
+		};
+		window.addEventListener(RIPPLE_CHANGED, syncRippleTest);
+		window.addEventListener(RIPPLE_LAND, landRipple);
+		return () => {
+			window.removeEventListener(RIPPLE_CHANGED, syncRippleTest);
+			window.removeEventListener(RIPPLE_LAND, landRipple);
+		};
+	}, []);
 
 	// Refs to the SVG filter's nodes: the lens image, the edge guard image and the displacement map
 	const map = useRef<SVGFEImageElement>(null);
@@ -218,6 +420,11 @@ export default function NavigationWave({ children }: { children: ReactNode }) {
 					const crossfade = matchMedia(mq.down.m).matches;
 					const duration = crossfade ? CROSSFADE_DURATION : settings.duration;
 					const root = document.documentElement;
+
+					// The homepage and the projects page open with their own loader reveal instead of the wave
+					if (!crossfade && pageWave.reveal) return playSceneReveal(instance.name, pathname);
+					pageWave.reveal = false;
+					pageWave.backdrop = null;
 
 					// These data attributes switch on the transition CSS in _page-transitions.scss
 					wavePreview.clear?.();

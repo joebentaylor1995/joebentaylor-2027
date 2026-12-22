@@ -37,11 +37,15 @@ let hostActive = window.parent === window || /^\/projects\/?$/.test(window.paren
 const hostTransition = () =>
 	window.parent !== window &&
 	window.parent.document.documentElement.matches('[data-navigation-pending], [data-navigation-wave]');
+// The host's page change while it is opening onto this ribbon with the loader's reveal (the host hands
+// `hostPageWave` over, see ProjectsRibbon): the ribbon then keeps drawing, and reveals itself. Null otherwise.
+const hostReveal = () => (window.hostPageWave?.active ? window.hostPageWave : null);
 // The host wrapper around this iframe; it sets `data-scene-paused` while the scene is covered.
 const hostScene = window.frameElement?.closest('[data-profile-scene]');
 const scenePaused = () => hostScene?.dataset.scenePaused === 'true';
 // Phones keep drawing through the page crossfade, so the ribbon is already moving as it fades in
-const hostSuspended = () => !hostActive || scenePaused() || document.hidden || (!mobile && hostTransition());
+const hostSuspended = () =>
+	!hostActive || scenePaused() || document.hidden || (!mobile && hostTransition() && !hostReveal());
 // One off-page frame repaints the gallery after a case study takes over, so the host's page wave
 // returns to the resting ribbon rather than replaying the project from its last expanded frame
 let restingFrame = false;
@@ -119,6 +123,11 @@ let settingsKey = mobile ? 'ribbon-settings-mobile' : 'ribbon-settings';
 const gl = canvas.getContext('webgl', { alpha: false, antialias: true, preserveDrawingBuffer: false });
 // Site-loader wave overlay (see loader-wave.js); only exists when the URL has `loaderWave`.
 let loaderWave = new URL(location.href).searchParams.has('loaderWave') && gl ? new RibbonLoaderWave(gl) : null;
+// NOTE • The same reveal for a page change onto the ribbon: the host animates `progress` on `hostPageWave` with the
+// loader's settings, and the ribbon reads it in its own frame callback. Linked up front, so the first page
+// change does not compile it; it rests at 1 (revealed), where the pass is skipped.
+const pageReveal = window.parent !== window && gl ? new RibbonLoaderWave(gl) : null;
+if (pageReveal) pageReveal.progress = 1;
 // The host drives the wave with `progress` (0..1) and optional tuning values; at 1 the overlay is disposed.
 window.addEventListener('message', event => {
 	if (!fromHost(event) || event.data?.type !== 'projects:loader-wave' || !loaderWave) return;
@@ -1302,6 +1311,59 @@ function resizeCanvas() {
 		gl.viewport(0, 0, w, h);
 	}
 }
+// Whether the last frame drew through the host's page-change reveal
+let pageRevealWasOn = false;
+// Whether this iframe covers the host's whole viewport
+const fillsHostViewport = () => {
+	const frame = window.frameElement?.getBoundingClientRect();
+	return (
+		!!frame &&
+		Math.abs(frame.left) < 1 &&
+		Math.abs(frame.top) < 1 &&
+		Math.abs(frame.width - window.parent.innerWidth) < 1 &&
+		Math.abs(frame.height - window.parent.innerHeight) < 1
+	);
+};
+// Host hook: the frame on screen, as the page being left, for the page it changes to to ripple out over (see pageWave
+// in the host). Drawn now, since the drawing buffer only holds a frame during the task that drew it, and copied out.
+// Null unless the resting ribbon fills the viewport.
+window.captureRibbon = () => {
+	if (mobile || !ready || !gl || hostSuspended() || projectTransition.active || projectTransition.loading) return null;
+	if (!fillsHostViewport()) return null;
+	const copy = document.createElement('canvas');
+	const context = copy.getContext('2d');
+	if (!context) return null;
+	cancelAnimationFrame(raf);
+	raf = 0;
+	render(performance.now());
+	copy.width = canvas.width;
+	copy.height = canvas.height;
+	context.drawImage(canvas, 0, 0);
+	return copy;
+};
+// NOTE • The labels over the ribbon are ordinary elements, not part of its picture, so over a page being left they
+// are masked to the same ring the reveal pass draws: they would otherwise sit on that page ahead of the wave.
+const revealLabels = [...document.querySelectorAll('.view-switch, footer, #toggle')];
+let labelBounds = null;
+function maskLabels(pass) {
+	if (!pass) {
+		if (labelBounds) for (const label of revealLabels) label.style.maskImage = '';
+		labelBounds = null;
+		return;
+	}
+	labelBounds ||= revealLabels.map(label => label.getBoundingClientRect());
+	// The pass's ring, in px (see its shader): the origin's y runs bottom to top there
+	const { originX, originY, width, softness } = pass.settings;
+	const x = (innerWidth * originX) / 100,
+		y = innerHeight * (1 - originY / 100);
+	const feather = Math.max(0.001, 0.16 * width * softness) * innerHeight;
+	const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+	const radius = -feather * 2 + (far + feather * 4) * pass.progress;
+	revealLabels.forEach((label, index) => {
+		const bounds = labelBounds[index];
+		label.style.maskImage = `radial-gradient(circle at ${x - bounds.left}px ${y - bounds.top}px, #000 ${Math.max(0, radius - feather)}px, transparent ${Math.max(0.01, radius + feather)}px)`;
+	});
+}
 // requestAnimationFrame callback. Sizes the canvas, draws the scene through the loader wave pass when active, and on the
 // first frame tells the host the wave can start and warms the grid and heroes.
 function render(time) {
@@ -1310,17 +1372,38 @@ function render(time) {
 		return;
 	}
 	resizeCanvas();
-	let wavePass = false;
+	// The scene draws through one wave pass at most: the site loader's, else the host's page-change reveal
+	let wavePass = null;
 	try {
-		wavePass = !!loaderWave?.begin();
+		if (loaderWave?.begin()) wavePass = loaderWave;
 	} catch {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		loaderWave?.dispose();
 		loaderWave = null;
 	}
+	const reveal = wavePass || !pageReveal ? null : hostReveal();
+	if (reveal) {
+		pageReveal.progress = Math.max(0, Math.min(1, reveal.progress));
+		pageReveal.backdrop = reveal.backdrop ?? null;
+		for (const key of Object.keys(pageReveal.settings))
+			if (Number.isFinite(reveal.settings?.[key])) pageReveal.settings[key] = reveal.settings[key];
+		try {
+			if (pageReveal.begin()) wavePass = pageReveal;
+		} catch {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		}
+	} else if (pageRevealWasOn) {
+		// The reveal has landed: let go of the frame it rippled over
+		pageReveal.backdrop = null;
+		pageReveal.syncBackdrop();
+	}
+	maskLabels(wavePass === pageReveal && pageReveal?.backdrop ? pageReveal : null);
 	renderScene(time);
 	restingFrame = false;
-	if (wavePass) loaderWave.end();
+	if (wavePass) wavePass.end();
+	// The reveal moves every frame, and one more frame lands the resting ribbon after it
+	if (reveal || pageRevealWasOn) requestRender();
+	pageRevealWasOn = !!reveal;
 	if (!hostPrepared) {
 		// Readiness follows an actual paint, which may have been deferred by Profile.
 		hostPrepared = true;

@@ -1,13 +1,43 @@
 // Imports
 // ------------
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+// Constants
+// ------------
+// The hero's scene and entrance, on a runner that draws WebGL in software
+const SCENE_READY_TIMEOUT = 20_000;
+
+// Types
+// ------------
+// The ribbon's window, as the site sets it up (see ProjectsRibbon)
+type RibbonWindow = Window & {
+	hostPageWave?: { active: boolean; progress: number; backdrop: HTMLCanvasElement | null };
+};
+
+// Helpers
+// ------------
+// The state the page ripple shares between the site and the projects ribbon (see pageWave), read
+// through the ribbon's iframe, which is the one place the site hands it out
+const readPageWave = (page: Page) =>
+	page.evaluate(() => {
+		const ribbon = document.querySelector<HTMLIFrameElement>('iframe[title="Interactive projects"]');
+		const wave = (ribbon?.contentWindow as RibbonWindow | null)?.hostPageWave;
+		if (!wave)
+			throw new Error(
+				ribbon
+					? `The projects ribbon (${ribbon.contentWindow?.location.pathname}, ${ribbon.contentDocument?.readyState}) was not given the page wave`
+					: 'The projects ribbon is not on the page'
+			);
+		return { active: wave.active, progress: wave.progress, backdropWidth: wave.backdrop?.width ?? 0 };
+	});
 
 // Tests
 // ------------
-// Protects the desktop page transition: the new page is revealed through a growing mask with the lens
-// filter, the header moves with the page rather than fading separately, the wave advances smoothly,
-// and the projects ribbon iframe survives the round trip without reloading.
-test('navigation reveals the destination and header together through the lens', async ({ page }) => {
+// Protects the desktop page change between Home and Projects: the incoming scene ripples out over
+// the last frame of the page being left, in WebGL, rather than through the older mask and lens
+// filter. The header moves with the page rather than fading separately, the ripple advances
+// smoothly, and the projects ribbon iframe survives the round trip without reloading.
+test('navigation between Home and Projects ripples the next scene over the page being left', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', error => errors.push(error.message));
 
@@ -25,64 +55,118 @@ test('navigation reveals the destination and header together through the lens', 
 			?.url()
 	).not.toContain('entrance=cascade');
 
-	// Navigate home and inspect the transition while the wave is running
+	// Navigate home and inspect the transition while it is running: the scene draws the ripple
+	// itself, so the page is neither masked nor put through the lens filter
 	await page.getByRole('link', { name: 'Go to home page' }).click();
 	await page.waitForFunction(() => document.documentElement.dataset.navigationWave === 'running');
 	const captured = await page.evaluate(() => ({
 		mask: getComputedStyle(document.documentElement, '::view-transition-new(navigation-surface)').maskImage,
 		filter: getComputedStyle(document.documentElement, '::view-transition-image-pair(navigation-surface)').filter,
+		lens: document.documentElement.dataset.navigationWaveLens,
 		header: document.querySelector('header')?.style.viewTransitionName,
 		fades: document.getAnimations().filter(a => a instanceof CSSAnimation && a.animationName === 'vt-fade').length,
 	}));
-	expect(captured.mask).toContain('radial-gradient');
-	expect(captured.filter).toContain('navigation-wave-lens');
+	expect(captured.mask).toBe('none');
+	expect(captured.filter).not.toContain('navigation-wave-lens');
+	expect(captured.lens).toBe('false');
 	expect(captured.header || '').not.toContain('site-header');
 	expect(captured.fades).toBe(0);
+	// The hero has not loaded yet: the ribbon's frame is kept for it to ripple out over once it has
+	expect((await readPageWave(page)).backdropWidth).toBeGreaterThan(0);
 
-	// Nearby times must move the edge continuously, rather than select the
-	// same discrete gradient keyframe while the distortion lens keeps moving.
-	const masks = await page.evaluate(async () => {
-		const animation = document.getAnimations().find(candidate => {
-			const effect = candidate.effect;
-			return (
-				effect instanceof KeyframeEffect && effect.pseudoElement === '::view-transition-new(navigation-surface)'
-			);
-		});
-		if (!animation) throw new Error('Navigation wave animation missing');
-		const duration = Number(animation.effect?.getTiming().duration);
-		animation.pause();
-		const sample = async (progress: number) => {
-			animation.currentTime = duration * progress;
-			await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-			return getComputedStyle(document.documentElement, '::view-transition-new(navigation-surface)').maskImage;
-		};
-		const first = await sample(0.37);
-		const second = await sample(0.371);
-		animation.play();
-		return [first, second];
-	});
-	expect(masks[0]).not.toBe(masks[1]);
-
-	// The wave ends and the header takes the home page's tone
+	// The transition ends and the header takes the home page's tone
 	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
 	await expect(page.locator('header')).toHaveAttribute('data-tone', 'dark');
 
-	// Go back to Projects: the ribbon is the same document (not reloaded) and its intro can be replayed
+	// Only a settled hero hands over its frame, so let its entrance finish before leaving
+	await expect(page.locator('[data-liquid-ready="true"]')).toHaveCount(1, { timeout: SCENE_READY_TIMEOUT });
+	await expect(page.locator('[data-hero-content]')).toHaveAttribute('data-entrance', 'complete', {
+		timeout: SCENE_READY_TIMEOUT,
+	});
+
+	// Go back to Projects: the ribbon ripples out over the hero's last frame
 	await page.getByRole('link', { name: 'Projects', exact: true }).click();
 	await page.waitForFunction(() => document.documentElement.dataset.navigationWave === 'running');
+	const leaving = await readPageWave(page);
+	expect(leaving.active).toBe(true);
+	expect(leaving.backdropWidth).toBeGreaterThan(0);
+
+	// Nearby frames must move the ring on, rather than hold it while the page change finishes
+	await expect.poll(async () => (await readPageWave(page)).progress).toBeGreaterThan(0);
+	const travelling = await readPageWave(page);
+	expect(travelling.progress).toBeLessThan(1);
+	await page.evaluate(
+		() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+	);
+	expect((await readPageWave(page)).progress).toBeGreaterThan(travelling.progress);
+
+	// The ripple lands on the projects page and lets the old page's frame go
 	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
 	await expect(page.locator('header')).toHaveAttribute('data-tone', 'light');
+	await expect.poll(() => readPageWave(page)).toEqual({ active: false, progress: 1, backdropWidth: 0 });
+
+	// The ribbon is the same document (not reloaded)
 	const ribbon = page.frameLocator('iframe[title="Interactive projects"]');
 	await expect(ribbon.locator('#intro-status')).toContainText('Ready. Replay', { timeout: 15000 });
 	expect(await renderer.evaluate(() => performance.timeOrigin)).toBe(originalDocument);
 	await expect(ribbon.locator('#intro-effect')).toHaveCount(0);
-	await ribbon.locator('#intro-replay').evaluate((button: HTMLButtonElement) => button.click());
-	await expect(ribbon.locator('#intro-status')).toContainText('Playing');
+
+	// Home again, now that its hero is already drawing: it ripples out over the ribbon's last frame
+	await page.getByRole('link', { name: 'Go to home page' }).click();
+	await page.waitForFunction(() => document.documentElement.dataset.navigationWave === 'running');
+	expect((await readPageWave(page)).backdropWidth).toBeGreaterThan(0);
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
+	await expect(page.locator('header')).toHaveAttribute('data-tone', 'dark');
 
 	// Next's history restore does not issue the same snapshot callback as link navigation.
 	await page.goBack();
-	await expect(page).toHaveURL(/\/$/);
+	await expect(page).toHaveURL(/\/projects\/$/);
 	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
+
+	// The ribbon's intro can still be replayed after the round trips
+	await expect(ribbon.locator('#intro-status')).toContainText('Ready. Replay', { timeout: 15000 });
+	await ribbon.locator('#intro-replay').evaluate((button: HTMLButtonElement) => button.click());
+	await expect(ribbon.locator('#intro-status')).toContainText('Playing');
+	expect(errors).toEqual([]);
+});
+
+// Protects the gate on the first page change of a visit: the ribbon only boots once the homepage's entrance has
+// played, so a visitor who heads to Projects sooner reaches it before it can draw. The page being
+// left is held until it can, and the ripple still plays, rather than the page fading to a ribbon
+// that appears on its own.
+test('an early page change from Home to Projects waits for the ribbon and still ripples', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', error => errors.push(error.message));
+
+	// Leave as soon as the loader has gone, before the ribbon has booted
+	await page.goto('/');
+	await expect(page.locator('html')).not.toHaveAttribute('data-loader-pending', /.*/, {
+		timeout: SCENE_READY_TIMEOUT,
+	});
+	const ribbon = page.locator('iframe[title="Interactive projects"]');
+	await expect(ribbon).not.toHaveAttribute('data-ribbon-ready', 'true', { timeout: 1 });
+	// Note the cursor the moment the page change is held for the ribbon
+	await page.evaluate(() => {
+		const root = document.documentElement;
+		new MutationObserver(() => {
+			if (root.dataset.navigationHeld) root.dataset.testHeldCursor = getComputedStyle(root).cursor;
+		}).observe(root, { attributes: true, attributeFilter: ['data-navigation-held'] });
+	});
+	await page.getByRole('link', { name: 'Projects', exact: true }).click();
+
+	// The page change is still under way when the ribbon reports ready, and the ribbon ripples out
+	await expect(ribbon).toHaveAttribute('data-ribbon-ready', 'true', { timeout: SCENE_READY_TIMEOUT });
+	await expect(page.locator('html')).toHaveAttribute('data-test-held-cursor', 'progress');
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-held', /.*/);
+	const arriving = await readPageWave(page);
+	expect(arriving.active).toBe(true);
+	expect(arriving.progress).toBeLessThan(1);
+	await expect.poll(async () => (await readPageWave(page)).progress).toBeGreaterThan(arriving.progress);
+
+	// It lands on the projects page
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
+	await expect(page.locator('header')).toHaveAttribute('data-tone', 'light');
+	await expect.poll(() => readPageWave(page)).toEqual({ active: false, progress: 1, backdropWidth: 0 });
 	expect(errors).toEqual([]);
 });
 

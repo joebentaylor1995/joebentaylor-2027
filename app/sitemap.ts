@@ -9,6 +9,8 @@ import { getProjectSlugs } from '@/data/content';
 // ------------
 // NOTE • Served at /sitemap.xml. Static routes are listed by hand; case
 // studies come from Sanity (or the local fallback) via getProjectSlugs.
+// URLs end in / to match trailingSlash in next.config.js — without it,
+// every entry is a redirect and Search Console flags it.
 const sitemap = async (): Promise<MetadataRoute.Sitemap> => {
 	// Next's cache key includes the build ID: every build regenerates this
 	// sitemap and its CMS reads. Publishing also invalidates it between builds.
@@ -25,19 +27,19 @@ const sitemap = async (): Promise<MetadataRoute.Sitemap> => {
 			priority: 1,
 		},
 		{
-			url: `${siteUrl}/projects`,
+			url: `${siteUrl}/projects/`,
 			lastModified: new Date(),
 			changeFrequency: 'monthly',
 			priority: 0.8,
 		},
 		...projectSlugs.map(slug => ({
-			url: `${siteUrl}/projects/${slug}`,
+			url: `${siteUrl}/projects/${slug}/`,
 			lastModified: new Date(),
 			changeFrequency: 'monthly' as const,
 			priority: 0.7,
 		})),
 		...['cookies', 'terms-privacy', 'llms'].map(slug => ({
-			url: `${siteUrl}/${slug}`,
+			url: `${siteUrl}/${slug}/`,
 			lastModified: new Date(),
 			changeFrequency: 'yearly' as const,
 			priority: 0.3,

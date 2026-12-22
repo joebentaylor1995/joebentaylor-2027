@@ -1,13 +1,16 @@
 // Imports
 // ------------
+
+import { rippleTest } from '@parts/NavigationWave/ripple';
 import { MOBILE_COLOUR_DURATION, MOBILE_SCALE_DURATION, MOBILE_SCALE_EASE } from '@parts/SiteLoader/mobile-intro';
+import { fillsViewport, pageWave } from '@utils/navigationScene';
 import { gsap } from 'gsap';
 import { HERO_DESKTOP_QUERY } from '../layout';
 import { drawHeroContent } from './hero-content-texture';
 import type { LiquidSettings } from './liquid-settings';
 import * as shaders from './liquid-shaders';
 import { createLabelTransition, drawMarqueeDecoration, marqueePhrases } from './marquee-decoration';
-import { introDefaults, introSettings, sceneIntros } from './scene-intro';
+import { introDefaults, introSettings, pageRipples, sceneIntros } from './scene-intro';
 
 // Constants
 // ------------
@@ -451,6 +454,27 @@ export async function createLiquidLayer(
 			decorationRaster.width = decorationRaster.height = 0;
 		};
 		const content = { texture: texture() };
+		// The frame of the page being left, while this hero ripples out over it (see pageWave.backdrop)
+		const backdrop = { texture: texture() };
+		let backdropFrame: HTMLCanvasElement | null = null;
+		// NOTE • Taken up only before the wave has moved and while the hero fills the viewport (the
+		// frame lines up with nothing otherwise), uploaded once, and let go as the wave lands. The
+		// ripple tuner keeps it past the landing, and can take it up mid-wave to hold the ripple there.
+		const syncBackdrop = (waterReveal: number) => {
+			if (portraitOnly) return false;
+			const landed = waterReveal >= 1 && !rippleTest.open;
+			if (backdropFrame && (landed || pageWave.backdrop !== backdropFrame)) {
+				if (pageWave.backdrop === backdropFrame) pageWave.backdrop = null;
+				backdropFrame = null;
+			}
+			const offered = pageWave.backdrop;
+			const atStart = waterReveal <= 0 || rippleTest.hold !== null;
+			if (offered && !backdropFrame && atStart && fillsViewport(canvas)) {
+				uploadDomTexture(backdrop.texture, () => offered);
+				backdropFrame = offered;
+			}
+			return backdropFrame !== null;
+		};
 		const textRaster = document.createElement('canvas');
 		// Mobile text stays in the DOM: no layout reads or full-screen uploads per frame.
 		if (!desktopLayout.matches) textRaster.width = textRaster.height = 1;
@@ -765,7 +789,8 @@ export async function createLiquidLayer(
 
 		// Final pass to the canvas: the intro water wave and lens, plus the liquid refraction
 		const drawToScreen = (state: DisplayState, introZoom: number) => {
-			const waveConfig = introSettings.get(host) ?? introDefaults;
+			const waveConfig = pageRipples.get(host) ?? introSettings.get(host) ?? introDefaults;
+			const overBackdrop = syncBackdrop(state.waterReveal);
 			draw(passes.display, null, {
 				source: height.read,
 				scene,
@@ -777,6 +802,8 @@ export async function createLiquidLayer(
 				fluidActive: state.fluidActive,
 				revealAspect: cssWidth / cssHeight,
 				revealDark,
+				backdrop,
+				backdropOn: Number(overBackdrop),
 				rippleStrength: waveConfig.strength,
 				rippleWidth: waveConfig.width,
 				waveOrigin: [waveConfig.originX / 100, waveConfig.originY / 100],
@@ -786,8 +813,6 @@ export async function createLiquidLayer(
 				waveLensChroma: waveConfig.lensChroma,
 				waveLensShadow: waveConfig.lensShadow,
 				waveBend: waveConfig.bend,
-				waveReflection: waveConfig.reflection,
-				waveCaustic: waveConfig.caustic,
 				waveRings: waveConfig.rings,
 				waveFrequency: waveConfig.frequency,
 				waveDecay: waveConfig.decay,

@@ -12,6 +12,7 @@ import type * as I from './interface';
 import { INTRO_STORAGE_KEY, readIntroProfiles } from './intro-storage';
 import type { LiquidControlsProps } from './LiquidControls/interface';
 import { type LiquidSettings, liquidSettings as liquidDefaults } from './liquid-settings';
+import { parkRenderer, reclaimRenderer } from './parked-renderers';
 import { PORTRAIT_ASPECT, portraitBottomSpan } from './portrait-layout';
 import type { DepthController } from './renderer';
 import type { SettingsProps } from './Settings/interface';
@@ -112,9 +113,15 @@ const Background = ({ className }: I.BackgroundProps) => {
 			}
 		};
 
-		// Prepare alongside the logo animation so slow networks do not miss the wave.
-		// The native portrait stays visible until the first GPU frame is ready.
-		void start();
+		// What the renderer is mounted under: a change in any of these needs a fresh mount
+		const conditions = () => `${motion.matches}:${desktopLayout.matches}:${desktop.matches}`;
+
+		// Returning to this page: pick the renderer it left parked back up (see parked-renderers).
+		// Otherwise prepare alongside the logo animation so slow networks do not miss the wave;
+		// the native portrait stays visible until the first GPU frame is ready.
+		const reclaimed = reclaimRenderer(canvas, conditions());
+		if (reclaimed) controllerRef.current = reclaimed;
+		else void start();
 		motion.addEventListener('change', start);
 		desktopLayout.addEventListener('change', start);
 		desktop.addEventListener('change', start);
@@ -124,8 +131,14 @@ const Background = ({ className }: I.BackgroundProps) => {
 			motion.removeEventListener('change', start);
 			desktopLayout.removeEventListener('change', start);
 			desktop.removeEventListener('change', start);
-			controllerRef.current?.destroy();
+			const controller = controllerRef.current;
 			controllerRef.current = null;
+			// NOTE • Desktop only, where the page wave bends the hero: a page that is only hidden
+			// keeps its canvas in the document, and its renderer is parked for the return. Phones
+			// crossfade between pages, so they free the GPU memory instead.
+			if (controller && desktopLayout.matches && canvas.isConnected)
+				parkRenderer(canvas, controller, conditions());
+			else controller?.destroy();
 		};
 	}, []);
 

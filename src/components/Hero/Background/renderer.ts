@@ -3,7 +3,7 @@
 import { mq } from '@tackl';
 import { canHover } from '@utils/desktopHover';
 import { frameStep, frameTime } from '@utils/frameClock';
-import { waitForNavigationScene } from '@utils/navigationScene';
+import { fillsViewport, pageWave, registerSceneCapture, waitForNavigationScene } from '@utils/navigationScene';
 import { decodeTextureImage, type TextureImage, uploadTextureImage } from '@utils/webgl';
 import { gsap } from 'gsap';
 import { HERO_DESKTOP_QUERY } from '../layout';
@@ -403,10 +403,13 @@ export function mountDepthEffect({
 			: { x: s.mobilePositionX, y: s.mobilePositionY, zoom: s.mobileZoom, rotation: s.mobileRotation };
 	const profileScene = host.closest<HTMLElement>('[data-profile-scene]');
 
-	// The page-transition wave only pauses the loop once this hero has painted at least once
+	// The page-transition wave only pauses the loop once this hero has painted at least once, and
+	// never while a page change is opening onto this hero with its own reveal (see pageWave)
 	let hasPresented = false;
 	const navigationPaused = () =>
-		hasPresented && document.documentElement.matches('[data-navigation-pending], [data-navigation-wave]');
+		hasPresented &&
+		!pageWave.active &&
+		document.documentElement.matches('[data-navigation-pending], [data-navigation-wave]');
 
 	// Adds or removes `tick` from the GSAP ticker so no frames run while the hero is
 	// unloaded, offscreen, hidden, covered by a navigation, or its profile scene is paused
@@ -1011,6 +1014,24 @@ export function mountDepthEffect({
 		for (const element of [document.documentElement, document.body, host])
 			themeObserver.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
 
+	// NOTE • The frame on screen, as the page being left (see pageWave.backdrop): drawn now, since
+	// the drawing buffer only holds a frame during the task that drew it, and copied out. Only while
+	// the settled hero fills the viewport, so the copy lines up with the page that replaces it.
+	const releaseCapture = registerSceneCapture(() => {
+		if (!loaded || disposed || lost || !visible || document.hidden || !hasPresented || !desktopLayout.matches)
+			return null;
+		if ((sceneIntros.get(host)?.waterReveal ?? 1) < 1 || !fillsViewport(canvas)) return null;
+		const copy = document.createElement('canvas');
+		const context = copy.getContext('2d');
+		if (!context) return null;
+		dirty = true;
+		draw(FIRST_FRAME_MS);
+		copy.width = canvas.width;
+		copy.height = canvas.height;
+		context.drawImage(canvas, 0, 0);
+		return copy;
+	});
+
 	// preview() resets motion and gives the scroll effects a 500px nudge; destroy() releases everything
 	return {
 		preview() {
@@ -1020,6 +1041,7 @@ export function mountDepthEffect({
 		destroy() {
 			disposed = true;
 			generation++;
+			releaseCapture();
 			discardPortraits();
 			stopLiquid();
 			logoObserver.disconnect();

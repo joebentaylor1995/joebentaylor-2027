@@ -39,6 +39,8 @@ test('booking modal covers the viewport, traps focus and restores it on close', 
 
 	// Tab order stays inside the dialog
 	await page.keyboard.press('Tab');
+	await expect(dialog.getByRole('link', { name: 'privacy notice' })).toBeFocused();
+	await page.keyboard.press('Tab');
 	await expect(dialog.getByRole('button', { name: 'Allow cookies and load calendar' })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(dialog.getByRole('link', { name: 'Book on Cal.com' })).toBeFocused();

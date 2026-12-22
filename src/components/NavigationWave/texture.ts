@@ -11,6 +11,14 @@ const LENS_AMPLITUDE = 110;
 const LENS_SCALE = 0.09;
 const COLOR_RANGE = 255;
 const NEUTRAL = 128;
+// The ring's half-width as a share of the map's radius, per unit of `lensWidth`
+const RING_WIDTH = 0.18;
+// NOTE • The most the lens may push per pixel of its own width. Past 1 the page folds over itself:
+// the old lens reached 1.5 while the ring was small (its width grows with the ring, its push did
+// not), which creased text into doubled shards, skewed the old page and opened the new one through
+// a lumpy blob rather than a circle. A little under the hero's wave (0.43): this lens passes over
+// crisp interface text, which shows shear far more readily than a photograph does.
+const MAX_LENS_SLOPE = 0.35;
 const GUARD_DOWNSCALE = 4;
 const GUARD_MAX_FRACTION = 0.25;
 // Idle generation (ms): the longest wait for an idle period before the browser runs a chunk
@@ -57,6 +65,23 @@ export function lensEnvelope(eased: number) {
 	return Math.sin(Math.PI * eased);
 }
 
+// The steepest slope of the ring's profile, exp(-|x| ** power), for x in ring widths
+function profileSteepness(power: number) {
+	if (power <= 1) return 1;
+	const peak = (power - 1) / power;
+	return power * peak ** ((power - 1) / power) * Math.exp(-peak);
+}
+
+// feDisplacementMap's scale for one frame: the lens at this point of the wave, held to what the
+// ring's width can carry without folding the page. `size` is the lens map's radius in px, which
+// grows with the wave, so a small ring bends gently and the bend swells as the ring opens out.
+export function lensStrength(settings: WaveSettings, height: number, size: number, eased: number) {
+	const ringWidth = RING_WIDTH * settings.lensWidth * size;
+	const steepness = profileSteepness(Math.max(1, settings.lensFalloff * 2));
+	const foldFreeScale = ((MAX_LENS_SLOPE * ringWidth) / steepness) * (COLOR_RANGE / LENS_AMPLITUDE);
+	return Math.min(lensScale(settings, height) * lensEnvelope(eased), foldFreeScale);
+}
+
 // Radial "lens" displacement map: a ring (peak at 0.65 of the radius) that pushes pixels
 // outward from the centre. `lensWidth` thickens the ring; `lensFalloff` sharpens its edges.
 function wavePlan(settings: WaveSettings): TexturePlan {
@@ -76,7 +101,7 @@ function wavePlan(settings: WaveSettings): TexturePlan {
 				// Ring strength (0..1) at this distance from the centre
 				const shoulder = Math.exp(
 					-(
-						Math.abs((distance - 0.65) / (0.18 * settings.lensWidth)) **
+						Math.abs((distance - 0.65) / (RING_WIDTH * settings.lensWidth)) **
 						Math.max(1, settings.lensFalloff * 2)
 					)
 				);

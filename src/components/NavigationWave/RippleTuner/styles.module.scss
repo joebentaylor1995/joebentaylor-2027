@@ -1,0 +1,214 @@
+// Ripple Tuner Styles
+// ------------
+// NOTE • A tool panel, so it is built to be read: sentence-case labels at body size, one setting
+// per block with what it does written under it, and the play controls pinned above the list.
+
+.jacket {
+	position: fixed;
+	// Above a hero that is still being revealed (it sits at 1000 until its wave lands)
+	z-index: 2000;
+	top: var(--gap-sm);
+	right: var(--gap-sm);
+	display: flex;
+	flex-direction: column;
+	width: min(36rem, calc(100vw - 2 * var(--gap-sm)));
+	max-height: calc(100dvh - 2 * var(--gap-sm));
+	overflow: hidden;
+	border: 1px solid alpha(--global-white, 16);
+	border-radius: var(--br-m);
+	background: alpha(--brand-c4, 94);
+	color: var(--global-white);
+	cursor: auto;
+	backdrop-filter: blur(1.6rem);
+
+	button, a, select {
+		padding: var(--gap-s) 1.2rem;
+		border: 1px solid alpha(--global-white, 22);
+		border-radius: var(--br-s);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-decoration: none;
+		cursor: pointer;
+		transition: background var(--time-s), border-color var(--time-s);
+
+		&:hover { border-color: alpha(--global-white, 50); }
+	}
+
+	select { width: 100%; }
+
+	input[type='range'] {
+		display: block;
+		width: 100%;
+		margin: 0;
+		accent-color: var(--brand-c2);
+
+		&:disabled { opacity: 0.35; }
+	}
+
+	input[type='checkbox'] {
+		width: 1.6rem;
+		height: 1.6rem;
+		margin: 0;
+		accent-color: var(--brand-c2);
+	}
+
+	output {
+		margin-left: auto;
+		font-variant-numeric: tabular-nums;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--brand-c2);
+		outline-offset: 2px;
+	}
+
+	&[data-state='compact'] {
+		.groups, .foot { display: none; }
+	}
+}
+
+.head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-sm);
+	padding: var(--gap-sm);
+	border-bottom: 1px solid alpha(--global-white, 12);
+}
+
+.heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gap-s);
+
+	button {
+		padding: var(--gap-xs) var(--gap-s);
+		color: alpha(--global-white, 70);
+	}
+}
+
+.title {
+	font-size: 1.8rem;
+	font-weight: var(--weight-medium);
+}
+
+.transport {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-s);
+}
+
+.play {
+	border-color: var(--brand-c1);
+	background: var(--brand-c1);
+	font-weight: var(--weight-medium);
+	text-align: center;
+
+	.jacket &:hover {
+		border-color: var(--brand-c8);
+		background: var(--brand-c8);
+	}
+}
+
+.rates {
+	display: flex;
+	align-items: center;
+	gap: var(--gap-xs);
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	legend {
+		float: left;
+		margin-right: auto;
+		padding: 0;
+		color: alpha(--global-white, 70);
+	}
+
+	button {
+		min-width: 4.4rem;
+		padding-inline: var(--gap-s);
+
+		&[aria-pressed='true'] {
+			border-color: var(--global-white);
+			background: var(--global-white);
+			color: var(--brand-c4);
+		}
+	}
+}
+
+.freeze {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-s);
+}
+
+.toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--gap-s);
+	font-weight: var(--weight-medium);
+	cursor: pointer;
+}
+
+.groups {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.group {
+	padding: var(--gap-sm);
+	border-bottom: 1px solid alpha(--global-white, 12);
+
+	summary {
+		font-size: 1.5rem;
+		font-weight: var(--weight-medium);
+		cursor: pointer;
+	}
+}
+
+.note {
+	margin-block: var(--gap-xs) 0;
+	color: alpha(--global-white, 60);
+}
+
+.control {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-s);
+	margin-top: 2rem;
+}
+
+.row {
+	display: flex;
+	align-items: baseline;
+	gap: var(--gap-s);
+}
+
+.hint {
+	margin: 0;
+	color: alpha(--global-white, 60);
+	font-size: 1.2rem;
+}
+
+.foot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-s);
+	padding: var(--gap-sm);
+
+	p {
+		margin: 0;
+		color: alpha(--global-white, 70);
+	}
+}
+
+.actions {
+	display: flex;
+	gap: var(--gap-s);
+
+	button { flex: 1; }
+}

@@ -133,7 +133,10 @@ export default function GlobalSettings() {
 				<summary>Global settings</summary>
 				<details open>
 					<summary>Navigation wave</summary>
-					<p>Applies across the site, separately from the opening introduction.</p>
+					<p>
+						The older wave, used for page changes to every page except Home and Projects. Those two have
+						their own ripple, tuned at ?ripple.
+					</p>
 					<label className={s.control}>
 						<span>
 							<span>

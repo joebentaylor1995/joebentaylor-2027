@@ -11,7 +11,7 @@ export const termsPrivacy: LegalDocument = {
 	title: ['Terms &', 'Privacy'],
 	intro: 'These terms set out the rules for using joebentaylor.co.uk, and the privacy section explains how we handle your personal data. By using the site you agree to the terms, so please read them carefully. If you don’t agree, please don’t use the site.',
 	meta: [
-		{ label: 'Last updated', value: '16 October 2026' },
+		{ label: 'Last updated', value: '21 December 2026' },
 		{ label: 'Applies to', value: 'joebentaylor.co.uk' },
 		{ label: 'Operated by', value: 'JoeBenTaylor Ltd' },
 		{ label: 'Contact', value: '[hey@joebentaylor.co.uk](mailto:hey@joebentaylor.co.uk)' },
@@ -23,7 +23,7 @@ export const termsPrivacy: LegalDocument = {
 			blocks: [
 				{
 					type: 'paragraph',
-					text: 'joebentaylor.co.uk is operated by JoeBenTaylor Ltd, a company registered in England and Wales under company number 12440735. Our registered office is 294 Askern Road, Toll Bar, Doncaster, South Yorkshire, DN5 0QN, and our VAT number is GB462499263.',
+					text: 'joebentaylor.co.uk is operated by JoeBenTaylor Ltd, a company registered in England and Wales under company number 12440735. Our registered office is 294 Askern Road, Toll Bar, Doncaster, South Yorkshire, DN5 0QN, our VAT number is GB462499263, and we are registered with the Information Commissioner’s Office under registration number 00016769208.',
 				},
 				{
 					type: 'paragraph',
@@ -213,7 +213,7 @@ export const termsPrivacy: LegalDocument = {
 					type: 'list',
 					items: [
 						'**Netlify:** website hosting and server analytics.',
-						'**Google:** Tag Manager and Analytics, only if you consent.',
+						'**Google:** Analytics, only if you consent.',
 						'**Cal.com:** call booking and scheduling.',
 						'**Email and calendar providers:** to send, receive and schedule our communications.',
 						'**Our accountant:** where business records include your details, for example on an invoice.',
@@ -244,7 +244,7 @@ export const termsPrivacy: LegalDocument = {
 					items: [
 						'**Enquiries and booking details:** up to two years after our last contact, unless we go on to work together.',
 						'**Client and financial records:** six years after the end of the financial year they relate to, as tax law requires.',
-						'**Google Analytics data:** 14 months, after which Google deletes it automatically.',
+						'**Google Analytics data:** 2 months, after which Google deletes it automatically.',
 						'**Server logs:** for Netlify’s standard retention period.',
 					],
 				},

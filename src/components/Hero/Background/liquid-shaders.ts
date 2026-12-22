@@ -166,9 +166,13 @@ export const display = `
 	uniform float strength, refraction, dispersion, iridescence, inFront;
 	uniform float waterReveal, revealAspect, fluidActive, introColour, introZoom;
 	uniform vec3 revealDark;
+	// The last frame of the page being left, in place of the dark cover on a page change, so the
+	// wave ripples that page into this one (backdropOn: 1 while there is one)
+	uniform sampler2D backdrop;
+	uniform float backdropOn;
 	uniform float rippleStrength, rippleWidth;
 	uniform vec2 waveOrigin;
-	uniform float waveSoftness, waveBend, waveReflection, waveCaustic, waveRings, waveFrequency, waveDecay;
+	uniform float waveSoftness, waveBend, waveRings, waveFrequency, waveDecay;
 	uniform float waveLensWidth, waveLensFalloff, waveLensChroma, waveLensShadow;
 	float field(vec2 p) {
 		return texture2D(source, p).r * .4 + (texture2D(source, p + vec2(px.x, 0.)).r + texture2D(source, p - vec2(px.x, 0.)).r + texture2D(source, p + vec2(0., px.y)).r + texture2D(source, p - vec2(0., px.y)).r) * .15;
@@ -205,8 +209,17 @@ export const display = `
 		// A broad, single-direction lens shoulder avoids the folded double ridge.
 		float lens = (meniscus * .85 + rings) * waveBend;
 		vec2 lensNormal = radial / max(distanceFromCentre, .001) * lens;
-		vec2 revealBend = lensNormal / vec2(revealAspect, 1.) * .095;
-		vec2 slope = vec2(r - l, t - b) * 3.4 + lensNormal * .35, bend = (slope - lensNormal * .35) * refraction + revealBend;
+		// NOTE • Half the bend it had (.095): at the default refraction that one stretched the picture
+		// to nearly twice its size inside the ring and squashed it to a sliver at the edge
+		vec2 revealBend = lensNormal / vec2(revealAspect, 1.) * .0475;
+		// The bend eases off toward whichever border it is heading for, over the outer third of the
+		// screen, so it never samples past the picture. Past an edge the sampler repeats the edge's
+		// last row of pixels, which dragged hair and fingers into long streaks as the wave passed.
+		vec2 room = mix(uv, 1. - uv, step(0., revealBend));
+		revealBend *= smoothstep(vec2(0.), vec2(.35 / revealAspect, .35), room);
+		// Only the pointer fluid lights the surface: lit by the intro lens too, its pearl and shine
+		// drew a bright band of their own riding just behind the wave
+		vec2 slope = vec2(r - l, t - b) * 3.4, bend = slope * refraction + revealBend;
 		vec3 n = normalize(vec3(-slope, 1.));
 		// Sample the scene through the combined bend, splitting red and blue for dispersion
 		vec3 col = texture2D(scene, uv + bend).rgb;
@@ -233,16 +246,21 @@ export const display = `
 		// Refract the dark/light boundary too: it belongs to the glass, not a CSS cutout.
 		float revealed = 1. - smoothstep(-feather, feather, distanceFromCentre - radius);
 		if (waterReveal >= 1.) revealed = 1.;
-		col = mix(revealDark, col, revealed);
+		vec3 outside = revealDark;
+		if (backdropOn > .5) {
+			// Seen through the same lens as this scene, so the ring bends both pages as one sheet
+			vec2 fringe = revealBend * dispersion * waveLensChroma;
+			outside = vec3(
+				texture2D(backdrop, uv + revealBend + fringe).r,
+				texture2D(backdrop, uv + revealBend).g,
+				texture2D(backdrop, uv + revealBend - fringe).b
+			);
+		}
+		col = mix(outside, col, revealed);
 
-		// Extra shading on the wave itself: shadow, reflection and a faint caustic
-		vec3 waveNormal = normalize(vec3(-lensNormal * 1.8, 1.));
-		float fresnel = pow(1. - waveNormal.z, 3.);
-		float reflection = pow(max(0., dot(waveNormal, normalize(vec3(-.45, .65, 1.)))), 32.);
-		float caustic = exp(-pow((edge + .65) * 2., 2.)) * envelope * rippleStrength;
+		// The wave's only shading is its own shadow. Its reflection and caustic highlights each drew
+		// a separate bright ring (the caustic a fixed distance behind the edge), which read as extra waves.
 		col *= 1. - clamp(meniscus * .035 * waveLensShadow, 0., .9);
-		col += meniscus * (vec3(.72, .84, .9) * fresnel * .12 + vec3(1.) * reflection * .06) * waveReflection;
-		col += vec3(.8, .91, 1.) * caustic * .025 * waveCaustic;
 		gl_FragColor = vec4(col, 1.);
 	}
 `;

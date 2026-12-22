@@ -81,12 +81,13 @@ test('connect fits mobile and remains usable with reduced motion', async ({ page
 	await section.locator('canvas').click({ position: { x: 180, y: 650 } });
 	await expect(section).toHaveAttribute('data-matrix-phase', 'rain');
 	await page.screenshot({ path: 'test-results/connect-mobile.png' });
-	await expect(section.getByRole('link', { name: 'Cookies', exact: true })).toHaveAttribute('href', '/cookies');
-	await expect(section.getByRole('link', { name: 'Terms & Privacy', exact: true })).toHaveAttribute(
+	await expect(section.getByRole('link', { name: 'Cookies', exact: true })).toHaveAttribute('href', /^\/cookies\/?$/);
+	await expect(section.getByRole('link', { name: 'Terms', exact: true })).toHaveAttribute(
 		'href',
-		'/terms-privacy'
+		/^\/terms-privacy\/?$/
 	);
-	await expect(section.getByRole('link', { name: 'LLMs', exact: true })).toHaveAttribute('href', '/llms');
+	await expect(section.getByRole('link', { name: 'LLMs', exact: true })).toHaveAttribute('href', /^\/llms\/?$/);
+	await expect(section.getByRole('button', { name: 'Cookie preferences', exact: true })).toBeVisible();
 });
 
 // Protects the narrow-screen layout against the mobile design frame (32px gutters, 376px nav)
@@ -159,7 +160,7 @@ test('connect reveals its copy, attracts the cursor and opens contact without cl
 	const linkedin = section.getByRole('link', { name: 'Linkedin', exact: true });
 	await linkedin.hover();
 	await expect(profile).toHaveAttribute('data-cursor', 'sticky');
-	const legal = section.getByRole('link', { name: 'Terms & Privacy', exact: true });
+	const legal = section.getByRole('link', { name: 'Terms', exact: true });
 	await legal.hover();
 	await expect(profile).toHaveAttribute('data-cursor', 'soft');
 	await expect(legal).toHaveCSS('color', 'rgb(255, 255, 255)');

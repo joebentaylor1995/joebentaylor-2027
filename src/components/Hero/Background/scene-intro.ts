@@ -108,6 +108,12 @@ export const introDefaults: IntroSettings = {
 // ------------
 // Keyed by the scene element
 export const introSettings = new WeakMap<HTMLElement, IntroSettings>();
+// NOTE • While a page change is revealing a scene (see pageWave), the settings its wave is drawn
+// with: the intro's, with the page ripple's own over them. Set and cleared by the hero's timeline.
+export const pageRipples = new WeakMap<HTMLElement, IntroSettings>();
+
+// How long the desktop hero's entrance timeline waits before it starts, in seconds
+export const DESKTOP_ENTRANCE_DELAY = 0.15;
 
 // Defaults (mobile)
 // ------------

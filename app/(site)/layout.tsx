@@ -17,7 +17,7 @@ import StructuredData from '@parts/StructuredData';
 import { ppNeueMontreal, sequel } from '@theme/fonts';
 import type { Metadata, Viewport } from 'next';
 import { Suspense, ViewTransition } from 'react';
-import { isSiteUrlConfigured, profile, siteUrl } from '@/config';
+import { isIndexable, profile, siteUrl } from '@/config';
 import { getSettings } from '@/data/content';
 import { toContact } from '@/data/site';
 import Providers from './Providers';
@@ -55,14 +55,13 @@ export const generateMetadata = async (): Promise<Metadata> => {
 		keywords: [settings.name, 'designer', 'developer', settings.location.locality, ...settings.knowsAbout],
 		category: 'design',
 		formatDetection: { telephone: false, address: false, email: false },
-		// NOTE • Indexing is gated on a real site URL — a deploy that forgot
-		// NEXT_PUBLIC_SITE_URL can't be indexed under the fallback
+		// NOTE • Previews and branch deploys stay noindex
 		robots: {
-			index: isSiteUrlConfigured,
-			follow: isSiteUrlConfigured,
+			index: isIndexable,
+			follow: isIndexable,
 			googleBot: {
-				index: isSiteUrlConfigured,
-				follow: isSiteUrlConfigured,
+				index: isIndexable,
+				follow: isIndexable,
 				'max-image-preview': 'large',
 				'max-snippet': -1,
 				'max-video-preview': -1,

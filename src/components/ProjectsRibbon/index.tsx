@@ -10,6 +10,7 @@ import type { ProjectHeroProps } from '@parts/ProjectHero/interface';
 import { isLoaderSettled, LOADER_SETTLED } from '@parts/SiteLoader/events';
 import { afterHeroEntrance } from '@utils/afterHeroEntrance';
 import { DESKTOP_HOVER_QUERY } from '@utils/desktopHover';
+import { pageWave, registerSceneCapture } from '@utils/navigationScene';
 import { markProjectModalEntry } from '@utils/projectModal';
 import { getImageProps } from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -113,6 +114,18 @@ const ProjectsRibbon = () => {
 		};
 	}, [preview]);
 
+	// While /projects is showing, the ribbon can hand its frame over as the page being left, for the
+	// page it changes to to ripple out over (see pageWave.backdrop)
+	useEffect(() => {
+		if (!active) return;
+		return registerSceneCapture(
+			() =>
+				(
+					frame.current?.contentWindow as (Window & { captureRibbon?: () => HTMLCanvasElement | null }) | null
+				)?.captureRibbon?.() ?? null
+		);
+	}, [active]);
+
 	// Forward header pointer moves into the iframe's canvas (the header sits above the iframe)
 	useEffect(() => {
 		// Header links stay interactive while their pointer motion reaches the canvas below.
@@ -151,6 +164,18 @@ const ProjectsRibbon = () => {
 			}
 
 			if (event.data?.type === 'projects:wave-ready') {
+				// NOTE • The ribbon reads its page-change reveal straight from this object, in its own
+				// frame callback, so the reveal never lags a frame behind a posted message (see
+				// pageWave). Handed over here, with the readiness a page change checks before it drives
+				// that reveal, and not on the frame's load event: under load React does not always
+				// deliver that one, which left a ready ribbon that never rippled.
+				const ribbon = frame.current?.contentWindow as
+					| (Window & { hostPageWave?: typeof pageWave; requestRender?: () => void })
+					| null;
+				if (ribbon) ribbon.hostPageWave = pageWave;
+				// A page change already waiting on this ribbon has paused it: draw the covered frame
+				// that change opens from, before the frame is shown
+				if (pageWave.active) ribbon?.requestRender?.();
 				frame.current?.setAttribute('data-ready', 'true');
 				frame.current?.setAttribute('data-ribbon-ready', 'true');
 				return;

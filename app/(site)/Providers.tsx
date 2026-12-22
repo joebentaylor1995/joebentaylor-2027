@@ -25,6 +25,7 @@ const Providers = ({ children, contact }: { children: React.ReactNode; contact: 
 	const [Settings, setSettings] = useState<ComponentType | null>(null);
 	const [LoaderTweaks, setLoaderTweaks] = useState<ComponentType | null>(null);
 	const [WaveTuner, setWaveTuner] = useState<ComponentType | null>(null);
+	const [RippleTuner, setRippleTuner] = useState<ComponentType | null>(null);
 
 	// Effects
 	// Opt-in tooling panels, loaded only when their query parameter is present
@@ -49,6 +50,12 @@ const Providers = ({ children, contact }: { children: React.ReactNode; contact: 
 				if (!disposed) setWaveTuner(() => module.default);
 			});
 
+		// NOTE • ?ripple tunes the page ripple between Home and Projects: play, slow down, freeze and scrub it
+		if (params.has('ripple'))
+			void import('@parts/NavigationWave/RippleTuner').then(module => {
+				if (!disposed) setRippleTuner(() => module.default);
+			});
+
 		return () => {
 			disposed = true;
 		};
@@ -60,6 +67,7 @@ const Providers = ({ children, contact }: { children: React.ReactNode; contact: 
 			{Settings && <Settings />}
 			{LoaderTweaks && <LoaderTweaks />}
 			{WaveTuner && <WaveTuner />}
+			{RippleTuner && <RippleTuner />}
 			{/* GridExposer only rendered in development environment */}
 			{GridExposer && <GridExposer />}
 

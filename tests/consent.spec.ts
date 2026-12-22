@@ -101,7 +101,7 @@ test('withdrawing consent from the settings clears cookies and reloads', async (
 	const banner = page.getByRole('region', { name: 'Cookies' });
 	await expect(banner).toBeVisible();
 	await banner.getByRole('checkbox', { name: /Analytics/ }).uncheck();
-	await banner.getByRole('checkbox', { name: /Calendar/ }).uncheck();
+	await banner.getByRole('checkbox', { name: /Embeds/ }).uncheck();
 	await Promise.all([page.waitForEvent('load'), banner.getByRole('button', { name: 'Save Choices' }).click()]);
 
 	// Back to necessary only, with the planted cookie cleared

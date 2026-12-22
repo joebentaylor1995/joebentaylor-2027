@@ -30,6 +30,9 @@
 
 		:global(html[data-loader-pending]) & { transition: none; }
 
+		// A page change that waited for the ribbon shows it at once, already drawing the page being left
+		:global(html[data-navigation-wave]) & { transition: none; }
+
 		@media (prefers-reduced-motion: reduce) { transition: none; }
 	}
 }

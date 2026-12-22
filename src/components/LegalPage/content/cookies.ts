@@ -11,7 +11,7 @@ export const cookies: LegalDocument = {
 	title: ['Cookie', 'Policy'],
 	intro: 'This policy explains how joebentaylor.co.uk uses cookies and similar technologies, what each one does and how you can control them. We keep them to the minimum needed to run the site and understand how it’s used.',
 	meta: [
-		{ label: 'Last updated', value: '16 October 2026' },
+		{ label: 'Last updated', value: '20 December 2026' },
 		{ label: 'Applies to', value: 'joebentaylor.co.uk' },
 		{ label: 'Operated by', value: 'JoeBenTaylor Ltd' },
 		{ label: 'Contact', value: '[hey@joebentaylor.co.uk](mailto:hey@joebentaylor.co.uk)' },
@@ -126,16 +126,16 @@ export const cookies: LegalDocument = {
 			],
 		},
 		{
-			id: 'google-tag-manager-and-google-analytics',
-			title: 'Google Tag Manager and Google Analytics',
+			id: 'google-analytics',
+			title: 'Google Analytics',
 			blocks: [
 				{
 					type: 'paragraph',
-					text: 'We use Google Tag Manager to load the scripts on this site. Tag Manager doesn’t set cookies itself. It only loads Google Analytics 4 after you accept analytics cookies, using Google Consent Mode, so nothing is measured before you decide.',
+					text: 'Google Analytics 4 is not loaded at all until you accept analytics cookies, so nothing is measured before you decide. If you later turn analytics off in Preferences, it won’t load again.',
 				},
 				{
 					type: 'paragraph',
-					text: 'Google Analytics 4 does not log or store IP addresses. We have not enabled Google signals or any advertising features, and Analytics is not linked to any advertising account. Analytics data is processed by Google, which may transfer it outside the UK under appropriate safeguards.',
+					text: 'Google Analytics 4 does not log or store IP addresses. We have not enabled Google signals or any advertising features, and Analytics is not linked to any advertising account. Google deletes Analytics data after 2 months. Analytics data is processed by Google, which may transfer it outside the UK under appropriate safeguards.',
 				},
 				{
 					type: 'paragraph',
@@ -181,7 +181,7 @@ export const cookies: LegalDocument = {
 				},
 				{
 					type: 'paragraph',
-					text: 'You can change your mind at any time using the Cookie settings link in the site footer. You can also block or delete cookies in your browser settings, although blocking all cookies may stop embedded videos or the booking calendar from working.',
+					text: 'You can change your mind at any time using the Preferences link in the site footer. You can also block or delete cookies in your browser settings, although blocking all cookies may stop embedded videos or the booking calendar from working.',
 				},
 				{
 					type: 'paragraph',
