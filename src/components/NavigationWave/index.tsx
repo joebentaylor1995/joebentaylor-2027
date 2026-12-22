@@ -14,7 +14,7 @@ import {
 	SCENE_HOLD_LIMIT,
 } from '@utils/navigationScene';
 import { gsap } from 'gsap';
-import { type ReactNode, use, useEffect, useMemo, useRef, ViewTransition } from 'react';
+import { type ReactNode, use, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import { waveEase } from './easing';
 import { RIPPLE_CHANGED, RIPPLE_LAND, readRippleSettings, rippleTest } from './ripple';
 import {
@@ -260,16 +260,16 @@ export default function NavigationWave({ children }: { children: ReactNode }) {
 	// Context
 	const { pagePath: pathname } = use(GlobalContext);
 
-	// Route tracking: `previous` holds the last route that was shown, so a render with a different
-	// pathname is a navigation
-	const previous = useRef(pathname);
-	const routeChanged = previous.current !== pathname;
+	// Route tracking: `shown` is the last route that was shown, so a render with a different pathname
+	// is a navigation. State rather than a ref, so the page change is also over in the props below.
+	const [shown, setShown] = useState(pathname);
+	const routeChanged = shown !== pathname;
 	// Streaming updates can invoke onUpdate again for the same navigation.
 	const navigation = useMemo(() => ({ pathname, played: false }), [pathname]);
 
 	// Remember the route that was just shown, and let the hero's WebGL resume
 	useEffect(() => {
-		previous.current = pathname;
+		setShown(pathname);
 		releaseNavigationScene();
 	}, [pathname]);
 
@@ -408,7 +408,11 @@ export default function NavigationWave({ children }: { children: ReactNode }) {
 			</svg>
 			<ViewTransition
 				name='navigation-surface'
-				update={{ 'project-mesh': 'none', 'project-modal': 'none', default: 'pageWave' }}
+				// NOTE • Only a page change may start a transition: React drops clicks and typing while one
+				// starts, and it would start one for every Suspense reveal or modal that opens.
+				update={
+					routeChanged ? { 'project-mesh': 'none', 'project-modal': 'none', default: 'pageWave' } : 'none'
+				}
 				default='none'
 				onUpdate={(instance, types) => {
 					// Only real page changes play the wave: project transitions have their own animation,

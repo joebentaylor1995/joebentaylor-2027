@@ -189,3 +189,37 @@ test('mobile navigation completes and reduced motion bypasses the wave', async (
 	await expect(page).toHaveURL(/\/projects\/$/);
 	await expect(page.locator('html')).not.toHaveAttribute('data-navigation-wave', 'running');
 });
+
+// Protects clicks and typing: React ignores both while a view transition starts, so nothing but a page
+// change may start one. Loading the page and opening its modals used to, and swallowed the next click.
+test('loading the page and opening its modals start no page transition', async ({ page }) => {
+	await page.addInitScript(() => {
+		if (!document.startViewTransition) return;
+		document.startViewTransition = new Proxy(document.startViewTransition, {
+			apply(start, target, args) {
+				const root = document.documentElement;
+				root.dataset.testTransitions = String(Number(root.dataset.testTransitions ?? 0) + 1);
+				return Reflect.apply(start, target, args);
+			},
+		});
+	});
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Accept Necessary' }).click();
+	await expect(page.locator('[data-site-loader]')).toHaveAttribute('data-complete', 'true', {
+		timeout: SCENE_READY_TIMEOUT,
+	});
+	const root = page.locator('html');
+	await expect(root).not.toHaveAttribute('data-test-transitions');
+
+	await page.getByRole('button', { name: 'Open Booking Form' }).click();
+	await page.getByRole('button', { name: 'Close booking form' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Open Profile', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Press mechanical keycap' })).toHaveAttribute('data-state', 'ready');
+	await expect(root).not.toHaveAttribute('data-test-transitions');
+
+	// A page change still starts one
+	await page.getByRole('button', { name: 'Close profile', exact: true }).press('Escape');
+	await page.getByRole('link', { name: 'Projects', exact: true }).click();
+	await expect(root).toHaveAttribute('data-test-transitions');
+});

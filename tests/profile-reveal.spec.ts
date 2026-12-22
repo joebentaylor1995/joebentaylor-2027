@@ -16,10 +16,10 @@ async function openProfile(page: Page) {
 	return trigger;
 }
 
-// Moves the pointer to a point and waits for the Profile cursor's look there. Opening Profile pushes a route,
-// and React plays a short chain of view transitions around it; while one runs the page is covered by its
-// snapshot, so a pointer event hit-tests to the document root and the cursor hides until the next move. A
-// visitor's pointer keeps moving, so each attempt makes a fresh move to the same point.
+// Moves the pointer to a point and waits for the Profile cursor's look there. With reduced motion React can
+// play a view transition just after the page loads; while one runs the page is covered by its snapshot, so
+// a pointer event hit-tests to the document root and the cursor hides until the next move. A visitor's
+// pointer keeps moving, so each attempt makes a fresh move to the same point.
 async function pointAt(page: Page, x: number, y: number, look: string) {
 	const shell = page.locator('#profile-panel').locator('..');
 	await expect(async () => {
