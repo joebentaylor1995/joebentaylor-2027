@@ -68,7 +68,7 @@ export const RIBBON_PROJECT = /* groq */ `{
 	// NOTE • Thumbnail type picks the tile: an image, or a video loop whose
 	// optional poster frame is the still (grid view, and while it loads)
 	"type": select(thumbnailType == "video" && defined(previewVideo.asset) => "video", "image"),
-	"poster": select(thumbnailType == "video" => videoPoster.asset->url, thumbnail.asset->url) + "?w=1600&fit=max&fm=jpg&q=80",
+	"poster": select(thumbnailType == "video" => videoPoster.asset->url, thumbnail.asset->url) + "?w=1600&fit=max&fm=webp&q=80",
 	"video": select(thumbnailType == "video" => previewVideo.asset->url, null),
 	"href": select(hasCaseStudy == true => "/projects/" + slug.current, externalUrl)
 }`;

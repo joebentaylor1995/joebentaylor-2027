@@ -146,8 +146,14 @@ export function mountDepthEffect({
 		premultipliedAlpha: true,
 		antialias: false,
 		powerPreference: 'low-power',
+		// NOTE • Without a graphics card the processor would draw every frame, which stalls the page.
+		// Those visitors keep the HTML portrait, logos and text instead.
+		failIfMajorPerformanceCaveat: true,
 	});
-	if (!context) return { destroy() {}, preview() {} };
+	if (!context) {
+		onReady(false);
+		return { destroy() {}, preview() {} };
+	}
 	const gl: WebGLRenderingContext = context;
 	const bindProgram = gl.useProgram.bind(gl);
 
