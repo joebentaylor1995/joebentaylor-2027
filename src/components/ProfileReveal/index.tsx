@@ -64,6 +64,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 	const panelContentRef = useRef<HTMLDivElement>(null);
 	const profileRef = useRef<HTMLDivElement>(null);
 	const closeRef = useRef<HTMLButtonElement>(null);
+	const previousFocusRef = useRef<Element | null>(null);
 	const jacketRef = useRef<HTMLDivElement>(null);
 	const cursorRef = useRef<HTMLDivElement>(null);
 	const closeCursorRef = useRef<HTMLDivElement>(null);
@@ -406,10 +407,16 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 		};
 	}, [active]);
 
+	// NOTE • Read in the commit that opens the panel: the page behind turns inert in it, and by the time
+	// the effect below runs the browser may have dropped focus from the button that opened the panel
+	useLayoutEffect(() => {
+		if (active) previousFocusRef.current = document.activeElement;
+	}, [active]);
+
 	useEffect(() => {
 		if (!active) return;
 		// Lock page scroll, move focus into the panel and trap Tab inside it; all undone on close
-		const previousFocus = document.activeElement;
+		const previousFocus = previousFocusRef.current;
 		const page = document.getElementById('page');
 		const overflow = page?.style.overflow;
 		const lenis = lenisRef.current?.lenis;
