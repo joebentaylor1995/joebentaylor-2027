@@ -175,8 +175,17 @@ const SmoothScroll = ({ children }: I.SmoothScrollProps) => {
 	// NOTE • prefers-reduced-motion: skip Lenis entirely — native scrolling
 	// takes over (see the reduced-motion overrides in src/css/global.scss) and
 	// the constant rAF loop never starts. ScrollTrigger falls back to the
-	// default window scroller.
-	if (isReducedMotion) return children;
+	// default window scroller. The wrappers and the idle bridge are what
+	// ReactLenis renders on the server, so React keeps the page it was sent.
+	if (isReducedMotion)
+		return (
+			<div className=''>
+				<div>
+					<LenisGsapBridge />
+					{children}
+				</div>
+			</div>
+		);
 
 	return (
 		<ReactLenis ref={lenisRef} options={options}>

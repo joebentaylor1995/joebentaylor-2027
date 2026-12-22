@@ -18,6 +18,7 @@ Measured on the production build in Chrome on an Apple silicon Mac, with its gra
 - **Preloaded pictures.** The ribbon posters and awards were fetched as JPEG. The same 86 pictures as WebP weigh 4.4MB instead of 7.5MB, and are closer to the originals (median PSNR 42.4 against 41.8dB).
 - **Water.** Compared with the settled frame, a stirred one is identical from 7.8s on. The remaining seconds drew the same picture.
 - **Lost clicks.** `NavigationWave` started a page transition for every background update, not only page changes. React ignores clicks and typing while one starts: about 20ms here, far longer on a slow machine. Only a page change starts one now.
+- **Reduced motion.** `SmoothScroll` dropped its wrapper once it learned of the preference, so React threw the page away and rebuilt it just after it loaded. The preference is now known from the first render, and the wrapper stays.
 
 ## Holds up
 
@@ -31,4 +32,3 @@ Measured on the production build in Chrome on an Apple silicon Mac, with its gra
 2. **Nothing adapts to a slow graphics card.** Home draws at up to 2× the screen's pixels with no overall limit, so a 5K display asks for 14.7 million a frame (case studies stop at 4 million). Lowering the resolution only while frames are slow would leave everyone else's picture alone.
 3. **The Projects ribbon is a separate page in an iframe.** It has its own frame loop and context, so the layer can't reach it.
 4. **8.2MB is still a lot for a phone.** What remains is mostly the ribbon posters, the awards and the keycap's frames, fetched ahead so Projects and Profile open without load-ins. Fetching less would bring those back.
-5. **Reduced motion builds each page twice.** `SmoothScroll` drops its wrapper once it learns of the preference, so React throws the page away and rebuilds it just after it loads.
