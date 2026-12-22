@@ -1,10 +1,13 @@
 // Imports
 // ------------
+import { DRAWN_EVENT } from '@utils/announceDrawn';
 import { frameStep } from '@utils/frameClock';
-import { decodeTextureImage } from '@utils/webgl';
 import { gsap } from 'gsap';
-import { LAYER_SHADER, MESH_VERTICES, MIP_SHADER } from './shaders';
-import { paintText } from './text';
+import { type Colour, px, toColour, toRadius, toRings } from './css';
+import { createPictures } from './pictures';
+import { cellsAlong, LAYER_SHADER, verticesIn } from './shaders';
+import { selectedBoxes } from './text';
+import { isBitmap, type LayerNode, levelOf, readTree } from './tree';
 
 // Constants
 // ------------
@@ -17,38 +20,63 @@ const SPRING_STIFFNESS = 120;
 const SPRING_DAMPING = 14;
 const LONGEST_STEP = 1 / 30;
 const AT_REST = 1e-4;
+// How much of the dome is gone by the panel's left edge: half, so the edge bows out over the page. On a
+// screen the panel fills it is all gone, or the bulge would push content off the side.
+const LEFT_FALL = 0.5;
+const FLAT_EDGE = 1;
 
 const MAX_RATIO = 2;
-// Room for glyphs that overhang their line box, as a share of the font size
-const TEXT_PAD = 0.3;
-// How far off screen (px) an element is still drawn, for those overhanging glyphs
-const OFF_SCREEN = 40;
-const NO_CLIP = 1e5;
-const FLOATS_PER_ITEM = 16;
-const LAYER_FLOATS = 8;
-const TEXTURE_FORMAT = 'rgba8unorm';
-
-// Every element drawn, in page order
-const DRAWN = '[data-title-text], [data-type]:not(:has([data-title-text])), img';
+// Elements further than this (px) from the screen are skipped, along with what is inside them
+const FAR = 300;
+const FLOATS_PER_ITEM = 48;
+const LAYER_FLOATS = 12;
+// Room for what isn't an element of its own: shadows, selected lines, the focus ring
+const SPARE_ITEMS = 128;
+const NOWHERE = 1e5;
+const CLEAR: Colour = [0, 0, 0, 0];
+const WHITE: Colour = [1, 1, 1, 1];
+const WHOLE = [0, 0, 1, 1];
+const MIRRORED = [1, 0, -1, 1];
+const NO_BORDER = [0, 0, 0, 0];
 
 // Types
 // ------------
 // NOTE • TypeScript's DOM types have WebGPU's interfaces but not these globals yet
 declare const GPUBufferUsage: Record<'UNIFORM' | 'STORAGE' | 'COPY_DST', number>;
-declare const GPUTextureUsage: Record<'TEXTURE_BINDING' | 'COPY_DST' | 'RENDER_ATTACHMENT', number>;
+declare const GPUShaderStage: Record<'VERTEX' | 'FRAGMENT', number>;
 
-interface Item {
-	element: HTMLElement;
-	kind: 'title' | 'text' | 'image';
-	// Ancestors that clip or fade it, nearest first
-	parents: Element[];
-	bindGroup: GPUBindGroup | null;
-	texture: GPUTexture | null;
-	// The text bitmap's box: its offset from the element's own corner, and its size (CSS px)
-	offset: { x: number; y: number };
-	size: { width: number; height: number };
-	stale: boolean;
-	hidden: boolean;
+// Left, top, right, bottom
+type Edges = [number, number, number, number];
+
+// What an element passes down to the ones inside it
+interface Scope {
+	opacity: number;
+	clip: Edges;
+	round: Edges;
+	roundRadius: number;
+	isLighten: boolean;
+	isMoved: boolean;
+	turn: DOMMatrix | null;
+}
+
+interface Look {
+	place: DOMMatrix | [x: number, y: number];
+	width: number;
+	height: number;
+	group: GPUBindGroup;
+	colour?: Colour;
+	uv?: number[];
+	radius?: number;
+	border?: number[];
+	borderColour?: Colour;
+	opacity?: number;
+	title?: { fill: number; hover: number };
+}
+
+interface Draw {
+	group: GPUBindGroup;
+	isLighten: boolean;
+	vertices: number;
 }
 
 // Helpers
@@ -71,49 +99,51 @@ const getDevice = () => {
 	return shared;
 };
 
-// The shader's dome, from -1 to 1 across the panel: 0 at its edges, 1 at the centre
-const domeAt = (x: number, y: number) => Math.max(0, 1 - x * x) * Math.max(0, 1 - y * y);
+// The shader's dome, from -1 to 1 across the panel
+const domeAt = (x: number, y: number, leftFall: number) =>
+	Math.max(0, 1 - (x < 0 ? leftFall : 1) * x * x) * Math.max(0, 1 - y * y);
 
-// Hides an element's own pixels but keeps its layout, clicks, text selection and accessibility.
-// The heading's icon needs `visibility`: its finished reveal animation overrides opacity.
-const setHidden = (item: Item, hidden: boolean) => {
-	const { element, kind } = item;
-	item.hidden = hidden;
-	if (kind === 'image') {
-		element.style.opacity = hidden ? '0' : '';
-		return;
-	}
-	element.style.setProperty('-webkit-text-fill-color', hidden ? 'transparent' : '');
-	if (kind === 'title') element.style.backgroundImage = hidden ? 'none' : '';
-	for (const icon of element.querySelectorAll('svg')) icon.style.visibility = hidden ? 'hidden' : '';
+const overlap = (one: Edges, other: Edges): Edges => [
+	Math.max(one[0], other[0]),
+	Math.max(one[1], other[1]),
+	Math.min(one[2], other[2]),
+	Math.min(one[3], other[3]),
+];
+const isEmpty = ([left, top, right, bottom]: Edges) => right <= left || bottom <= top;
+
+// Where an object-fit: cover picture sits in its box, as the part of the texture that shows
+const coverUv = (css: CSSStyleDeclaration, box: DOMRect, width: number, height: number) => {
+	const scale = Math.max(box.width / width, box.height / height);
+	const shownWidth = box.width / (width * scale);
+	const shownHeight = box.height / (height * scale);
+	const [x, y] = css.objectPosition.split(' ').map(part => px(part) / 100);
+	return [(1 - shownWidth) * x, (1 - shownHeight) * y, shownWidth, shownHeight];
 };
 
-// A section heading wipes in with CSS animations; the browser draws it until they finish
-const isRevealing = ({ element }: Item) => {
-	const { revealTrigger, revealed } = element.dataset;
-	if (!revealTrigger) return false;
-	if (revealTrigger === 'view' && !revealed) return true;
-	const animations = element.getAnimations({ subtree: true });
-	return !animations.length || animations.some(animation => animation.playState !== 'finished');
-};
-
-// Where an object-fit: cover image sits in its box, as the part of the texture that shows
-const coverUv = (image: HTMLImageElement, box: DOMRect) => {
-	const scale = Math.max(box.width / image.naturalWidth, box.height / image.naturalHeight);
-	const width = box.width / (image.naturalWidth * scale);
-	const height = box.height / (image.naturalHeight * scale);
-	const [x, y] = getComputedStyle(image)
-		.objectPosition.split(' ')
-		.map(part => Number.parseFloat(part) / 100);
-	return [(1 - width) * x, (1 - height) * y, width, height];
+// A ::before or ::after has no box to measure: its styles place it inside its element's
+const pseudoBox = (css: CSSStyleDeclaration, parent: DOMRect) => {
+	const { a, d, e, f } = new DOMMatrixReadOnly(css.transform);
+	const [originX, originY] = css.transformOrigin.split(' ').map(px);
+	return new DOMRect(
+		parent.left + px(css.left) + originX - originX * a + e,
+		parent.top + px(css.top) + originY - originY * d + f,
+		px(css.width) * a,
+		px(css.height) * d
+	);
 };
 
 // Exports
 // ------------
-export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal) {
-	const scroller = canvas.closest<HTMLElement>('#profile-panel');
+export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement, closed: AbortSignal) {
+	const root = panel.querySelector<HTMLElement>('[data-gpu-root]');
+	const holder = canvas.parentElement;
 	const context = canvas.getContext('webgpu') as unknown as GPUCanvasContext | null;
-	if (!scroller || !context) throw new Error('No panel or WebGPU canvas');
+	if (!root || !holder || !context) throw new Error('No content or WebGPU canvas');
+	// Stops the layer: when the panel closes, or if the GPU fails
+	const controller = new AbortController();
+	const { signal } = controller;
+	closed.addEventListener('abort', () => controller.abort(), { once: true });
+	if (closed.aborted) return;
 	const [device] = await Promise.all([getDevice(), document.fonts.ready]);
 	if (signal.aborted) return;
 
@@ -121,232 +151,157 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 	const format = navigator.gpu.getPreferredCanvasFormat();
 	context.configure({ device, format, alphaMode: 'premultiplied' });
 
-	const layerModule = device.createShaderModule({ code: LAYER_SHADER });
-	const mipModule = device.createShaderModule({ code: MIP_SHADER });
-	const [pipeline, mipPipeline] = await Promise.all([
+	const both = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+	const layerLayout = device.createBindGroupLayout({
+		entries: [
+			{ binding: 0, visibility: both, buffer: { type: 'uniform' } },
+			{ binding: 1, visibility: both, buffer: { type: 'read-only-storage' } },
+			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+		],
+	});
+	const artLayout = device.createBindGroupLayout({
+		entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }],
+	});
+	const layout = device.createPipelineLayout({ bindGroupLayouts: [layerLayout, artLayout] });
+	const module = device.createShaderModule({ code: LAYER_SHADER });
+	const createPipeline = (blend: GPUBlendComponent) =>
 		device.createRenderPipelineAsync({
-			layout: 'auto',
-			vertex: { module: layerModule },
-			fragment: {
-				module: layerModule,
-				targets: [
-					{
-						format,
-						blend: {
-							color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-							alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-						},
-					},
-				],
-			},
-		}),
-		device.createRenderPipelineAsync({
-			layout: 'auto',
-			vertex: { module: mipModule },
-			fragment: { module: mipModule, targets: [{ format: TEXTURE_FORMAT }] },
-		}),
+			layout,
+			vertex: { module },
+			fragment: { module, targets: [{ format, blend: { color: blend, alpha: blend } }] },
+		});
+	const [over, lighten] = await Promise.all([
+		createPipeline({ srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }),
+		// mix-blend-mode: lighten, over an opaque background
+		createPipeline({ operation: 'max', srcFactor: 'one', dstFactor: 'one' }),
 	]);
 	if (signal.aborted) return;
-
-	// SECTION • The elements to draw
-	const items = Array.from(scroller.querySelectorAll<HTMLElement>('[data-gpu-section]')).flatMap(section =>
-		Array.from(section.querySelectorAll<HTMLElement>(DRAWN), (element): Item => {
-			const parents: Element[] = [];
-			for (let parent = element.parentElement; parent && parent !== section; parent = parent.parentElement)
-				parents.push(parent);
-			return {
-				element,
-				kind: element.matches('img') ? 'image' : element.matches('[data-title-text]') ? 'title' : 'text',
-				parents,
-				bindGroup: null,
-				texture: null,
-				offset: { x: 0, y: 0 },
-				size: { width: 0, height: 0 },
-				stale: !element.matches('img'),
-				hidden: false,
-			};
-		})
-	);
 
 	const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
 	const layerBuffer = device.createBuffer({
 		size: LAYER_FLOATS * 4,
 		usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
 	});
-	const itemData = new Float32Array(Math.max(1, items.length) * FLOATS_PER_ITEM);
-	const itemBuffer = device.createBuffer({
-		size: itemData.byteLength,
-		usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-	});
-	const layerGroup = device.createBindGroup({
-		layout: pipeline.getBindGroupLayout(0),
-		entries: [
-			{ binding: 0, resource: { buffer: layerBuffer } },
-			{ binding: 1, resource: { buffer: itemBuffer } },
-			{ binding: 2, resource: sampler },
-		],
-	});
+	let isDirty = true;
+	const pictures = createPictures(
+		device,
+		artLayout,
+		sampler,
+		canvas,
+		() => {
+			isDirty = true;
+		},
+		signal
+	);
 
-	// The canvas resolves CSS colours, whatever way they are written
-	const resolver = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-	const accent = [0, 0, 0, 1];
-	if (resolver) {
-		resolver.fillStyle = getComputedStyle(scroller).getPropertyValue('--brand-c1');
-		resolver.fillRect(0, 0, 1, 1);
-		for (const [index, value] of resolver.getImageData(0, 0, 1, 1).data.entries()) accent[index] = value / 255;
-	}
+	// SECTION • What the panel paints
+	let tree: LayerNode;
+	let nodes = new Map<Element, LayerNode>();
+	let itemData = new Float32Array(0);
+	let previousData = new Float32Array(0);
+	let itemBuffer: GPUBuffer | undefined;
+	let layerGroup: GPUBindGroup;
+	let isOutdated = true;
 
-	// SECTION • Textures
-	// In the page (unseen) so its text takes font smoothing from CSS. macOS thickens canvas text
-	// unless told not to, and the panel's own text isn't thickened.
-	const createRaster = (willReadFrequently: boolean) => {
-		const raster = document.createElement('canvas');
-		raster.hidden = true;
-		raster.style.setProperty('-webkit-font-smoothing', 'antialiased');
-		canvas.after(raster);
-		const raster2d = raster.getContext('2d', { willReadFrequently });
-		if (!raster2d) throw new Error('No 2D canvas for text');
-		return raster2d;
-	};
-	// Chrome draws the page's text from CPU glyphs, but very large letters as GPU shapes. The flag
-	// picks the same route for each, or the strokes come out a hair different.
-	const textRaster = createRaster(true);
-	const titleRaster = createRaster(false);
-	let ratio = 1;
-	let dirty = true;
-
-	const setTexture = (item: Item, texture: GPUTexture) => {
-		item.texture = texture;
-		item.bindGroup = device.createBindGroup({
-			layout: pipeline.getBindGroupLayout(1),
-			entries: [{ binding: 0, resource: texture.createView() }],
-		});
-		dirty = true;
-	};
-
-	const createTexture = (source: GPUCopyExternalImageSource, width: number, height: number, mipLevelCount = 1) => {
-		const texture = device.createTexture({
-			size: [width, height],
-			format: TEXTURE_FORMAT,
-			mipLevelCount,
-			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
-		});
-		device.queue.copyExternalImageToTexture({ source }, { texture, premultipliedAlpha: true }, [width, height]);
-		return texture;
-	};
-
-	// Draws an element's text once, snapped to the canvas's own pixels so it is as sharp as the HTML
-	const drawText = (item: Item, origin: DOMRect) => {
-		const { element, kind } = item;
-		const box = element.getBoundingClientRect();
-		item.stale = false;
-		if (!box.width || !box.height) return;
-
-		const pad = kind === 'text' ? Number.parseFloat(getComputedStyle(element).fontSize) * TEXT_PAD : 0;
-		const left = Math.floor((box.left - origin.left - pad) * ratio) / ratio;
-		const top = Math.floor((box.top - origin.top - pad) * ratio) / ratio;
-		const width = Math.ceil((box.right - origin.left + pad) * ratio) / ratio - left;
-		const height = Math.ceil((box.bottom - origin.top + pad) * ratio) / ratio - top;
-		const bounds = new DOMRect(left + origin.left, top + origin.top, width, height);
-
-		setHidden(item, false);
-		// The title's glyphs are see-through in CSS (its gradient fills them): draw them as a mask
-		if (kind === 'title') element.style.color = '#fff';
-		const raster = kind === 'title' ? titleRaster : textRaster;
-		paintText(raster, element, bounds, ratio);
-		if (kind === 'title') element.style.color = '';
-
-		item.offset = { x: left - (box.left - origin.left), y: top - (box.top - origin.top) };
-		item.size = { width, height };
-		item.texture?.destroy();
-		setTexture(item, createTexture(raster.canvas, raster.canvas.width, raster.canvas.height));
-	};
-
-	const buildMips = (texture: GPUTexture) => {
-		const encoder = device.createCommandEncoder();
-		for (let level = 1; level < texture.mipLevelCount; level++) {
-			const pass = encoder.beginRenderPass({
-				colorAttachments: [
-					{
-						view: texture.createView({ baseMipLevel: level, mipLevelCount: 1 }),
-						loadOp: 'clear',
-						storeOp: 'store',
-					},
-				],
-			});
-			pass.setPipeline(mipPipeline);
-			pass.setBindGroup(
-				0,
-				device.createBindGroup({
-					layout: mipPipeline.getBindGroupLayout(0),
-					entries: [
-						{ binding: 0, resource: texture.createView({ baseMipLevel: level - 1, mipLevelCount: 1 }) },
-						{ binding: 1, resource: sampler },
-					],
-				})
-			);
-			pass.draw(3);
-			pass.end();
-		}
-		device.queue.submit([encoder.finish()]);
-	};
-
-	// The About sequence repeats its portraits, so each file is decoded and uploaded once
-	const photos = new Map<string, Promise<GPUTexture>>();
-	const loadPhoto = (image: HTMLImageElement) => {
-		const url = image.currentSrc || image.src;
-		const existing = photos.get(url);
-		if (existing) return existing;
-		const photo = decodeTextureImage(image).then(source => {
-			const width = source instanceof ImageBitmap ? source.width : source.naturalWidth;
-			const height = source instanceof ImageBitmap ? source.height : source.naturalHeight;
-			const texture = createTexture(source, width, height, Math.floor(Math.log2(Math.max(width, height))) + 1);
-			if (source instanceof ImageBitmap) source.close();
-			buildMips(texture);
-			return texture;
-		});
-		photos.set(url, photo);
-		return photo;
-	};
-	const showPhoto = async (item: Item) => {
-		const texture = await loadPhoto(item.element as HTMLImageElement);
-		if (!signal.aborted) setTexture(item, texture);
-	};
-	for (const item of items) {
-		if (item.kind !== 'image') continue;
-		const image = item.element as HTMLImageElement;
-		// A failed photo stays an <img>. `load` fires again when a resize picks another file.
-		const show = () => void showPhoto(item).catch(() => {});
-		image.addEventListener('load', show, { signal });
-		if (image.complete && image.naturalWidth) show();
-	}
-
-	// SECTION • Sizes
-	const resize = new ResizeObserver(entries => {
+	const sizes = new ResizeObserver(entries => {
 		for (const { target } of entries) {
-			if (target === canvas) {
-				ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
-				canvas.width = Math.round(canvas.clientWidth * ratio);
-				canvas.height = Math.round(canvas.clientHeight * ratio);
-				dirty = true;
-			}
-			for (const item of items)
-				if (item.kind !== 'image' && (target === canvas || target === item.element)) item.stale = true;
+			const node = nodes.get(target);
+			if (node) node.picture.isStale = true;
 		}
 	});
-	resize.observe(canvas);
-	for (const item of items) if (item.kind !== 'image') resize.observe(item.element);
 
-	// SECTION • Frame loop
-	const layerData = new Float32Array(LAYER_FLOATS);
-	const previousData = new Float32Array(itemData.length);
+	const forget = ({ element, art, picture }: LayerNode) => {
+		sizes.unobserve(element);
+		// Photos share their textures
+		if (art !== 'photo') picture.texture?.destroy();
+	};
+
+	const readPanel = () => {
+		isOutdated = false;
+		const known = nodes;
+		({ tree, nodes } = readTree(root, known));
+		for (const [element, node] of known) if (!nodes.has(element)) forget(node);
+		for (const [element, node] of nodes) {
+			if (known.has(element)) continue;
+			const { art } = node;
+			if (isBitmap(node)) sizes.observe(element);
+			if (art === 'photo' && (element as HTMLImageElement).complete) void pictures.showPhoto(node);
+		}
+
+		const capacity = (nodes.size * 2 + SPARE_ITEMS) * FLOATS_PER_ITEM;
+		if (capacity <= itemData.length) return;
+		itemData = new Float32Array(capacity);
+		previousData = new Float32Array(capacity);
+		itemBuffer?.destroy();
+		itemBuffer = device.createBuffer({
+			size: itemData.byteLength,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+		});
+		layerGroup = device.createBindGroup({
+			layout: layerLayout,
+			entries: [
+				{ binding: 0, resource: { buffer: layerBuffer } },
+				{ binding: 1, resource: { buffer: itemBuffer } },
+				{ binding: 2, resource: sampler },
+			],
+		});
+	};
+
+	const changes = new MutationObserver(records => {
+		for (const { type, target } of records) {
+			const node = type === 'characterData' && target.parentElement && nodes.get(target.parentElement);
+			if (node) node.picture.isStale = true;
+			else isOutdated = true;
+		}
+	});
+	changes.observe(root, {
+		subtree: true,
+		childList: true,
+		characterData: true,
+		attributes: true,
+		attributeFilter: ['data-state', 'hidden'],
+	});
+
+	// A live scene's pixels only last until the browser shows them, so they are copied as it draws
+	root.addEventListener(
+		DRAWN_EVENT,
+		({ target }) => {
+			const node = nodes.get(target as Element);
+			if (node) pictures.copyCanvas(node);
+		},
+		{ signal }
+	);
+	// `load` fires again when a resize picks another file
+	root.addEventListener(
+		'load',
+		({ target }) => {
+			const node = nodes.get(target as Element);
+			if (node?.art === 'photo') void pictures.showPhoto(node);
+		},
+		{ capture: true, signal }
+	);
+
+	// SECTION • Canvas size
+	let ratio = 1;
+	const resize = new ResizeObserver(() => {
+		ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
+		canvas.width = Math.round(holder.clientWidth * ratio);
+		canvas.height = Math.round(holder.clientHeight * ratio);
+		// Whole pixels, or the browser stretches the canvas a hair and softens it
+		canvas.style.width = `${canvas.width / ratio}px`;
+		canvas.style.height = `${canvas.height / ratio}px`;
+		for (const node of nodes.values()) if (isBitmap(node)) node.picture.isStale = true;
+		isDirty = true;
+	});
+	resize.observe(holder);
+
+	// SECTION • Bulge
 	let bulge = 0;
 	let bulgeSpeed = 0;
-	let lastScroll = scroller.scrollTop;
-
+	let lastScroll = panel.scrollTop;
 	const stepBulge = () => {
 		const elapsed = frameStep();
-		const scroll = scroller.scrollTop;
+		const scroll = panel.scrollTop;
 		const speed = elapsed ? Math.abs(scroll - lastScroll) / elapsed : 0;
 		lastScroll = scroll;
 
@@ -357,127 +312,394 @@ export async function createLayer(canvas: HTMLCanvasElement, signal: AbortSignal
 		if (!target && Math.abs(bulge) < AT_REST && Math.abs(bulgeSpeed) < AT_REST) bulge = bulgeSpeed = 0;
 	};
 
-	// Writes an element's box, clip and opacity as they are this frame; false when it is off screen
-	const measure = (item: Item, index: number, origin: DOMRect) => {
-		const box = item.element.getBoundingClientRect();
-		const isNear = box.bottom > origin.top - OFF_SCREEN && box.top < origin.bottom + OFF_SCREEN;
-		if (!isNear || !box.width || !box.height) return false;
-
-		const x = box.left - origin.left;
-		const y = box.top - origin.top;
-		let clip = [-NO_CLIP, -NO_CLIP, NO_CLIP, NO_CLIP];
-		let opacity = 1;
-		let uv = [0, 0, 1, 1];
-		let rect = [x + item.offset.x, y + item.offset.y, item.size.width, item.size.height];
-		let fill = 0;
-
-		if (item.kind === 'title') {
-			clip = [x, y, x + box.width, y + box.height];
-			fill = Number.parseFloat(getComputedStyle(item.element).getPropertyValue('--tfw-fill'));
-		}
-		if (item.kind === 'image') {
-			if (getComputedStyle(item.element).visibility === 'hidden') return false;
-			rect = [x, y, box.width, box.height];
-			uv = coverUv(item.element as HTMLImageElement, box);
-			clip = [x, y, x + box.width, y + box.height];
-			for (const parent of item.parents) {
-				const css = getComputedStyle(parent);
-				opacity *= Number(css.opacity);
-				if (css.overflow === 'visible') continue;
-				const edge = parent.getBoundingClientRect();
-				clip = [
-					Math.max(clip[0], edge.left - origin.left),
-					Math.max(clip[1], edge.top - origin.top),
-					Math.min(clip[2], edge.right - origin.left),
-					Math.min(clip[3], edge.bottom - origin.top),
-				];
-			}
-			if (!opacity || clip[2] <= clip[0] || clip[3] <= clip[1]) return false;
-		}
-
-		const isTitle = item.kind === 'title' ? 1 : 0;
-		itemData.set([...rect, ...uv, ...clip, opacity, fill, isTitle, 0], index * FLOATS_PER_ITEM);
-		return true;
+	// The close button stays with the browser (it blurs what is behind it on phones), moved to where
+	// the dome puts it
+	const floating = panel.querySelector<HTMLElement>('[data-gpu-float]');
+	const moveFloating = (home: DOMRect, leftFall: number) => {
+		if (!floating) return;
+		if (floating.style.scale) floating.style.scale = floating.style.translate = '';
+		if (!bulge) return;
+		const box = floating.getBoundingClientRect();
+		const x = ((box.left + box.width / 2 - home.left) / home.width) * 2 - 1;
+		const y = ((box.top + box.height / 2 - home.top) / home.height) * 2 - 1;
+		const scale = 1 / (1 - bulge * domeAt(x, y, leftFall));
+		const push = (scale - 1) / 2;
+		floating.style.scale = String(scale);
+		floating.style.translate = `${x * home.width * push}px ${y * home.height * push}px`;
 	};
 
-	const update = () => {
-		stepBulge();
-		const origin = canvas.getBoundingClientRect();
-		if (!origin.width) return;
+	// SECTION • Painting
+	const sheet = toColour(getComputedStyle(panel).backgroundColor);
+	const highlight = toColour('Highlight');
+	const panelCss = getComputedStyle(panel);
+	let home = new DOMRect();
+	let page = new DOMRect();
+	let draws: Draw[] = [];
+	// Something on screen has no bitmap yet
+	let isMissing = false;
 
-		// Back to flat before anything is measured
-		for (const { element } of items) if (element.style.scale) element.style.scale = element.style.translate = '';
+	const snap = (value: number) => Math.round(value * ratio) / ratio;
+	const toEdges = (box: DOMRect, isMoved: boolean): Edges => {
+		const edges: Edges = [box.left - home.left, box.top - home.top, box.right - home.left, box.bottom - home.top];
+		return isMoved ? edges : (edges.map(snap) as Edges);
+	};
 
-		// One bitmap a frame: measuring a paragraph's lines is the slow part
-		const next = items.find(item => item.stale && !isRevealing(item));
-		if (next) drawText(next, origin);
+	const emit = (look: Look, scope: Scope) => {
+		const { place, width, height, group, uv = WHOLE, colour = WHITE, radius = 0, title } = look;
+		if (width <= 0 || height <= 0) return;
+		if (
+			Array.isArray(place) &&
+			isEmpty(overlap(scope.clip, [place[0], place[1], place[0] + width, place[1] + height]))
+		)
+			return;
+		const start = draws.length * FLOATS_PER_ITEM;
+		if (start >= itemData.length) return;
+		const matrix = Array.isArray(place)
+			? [1, 0, 0, 0, 0, 1, 0, 0, place[0], place[1], 1, 0]
+			: [
+					...[place.m11, place.m12, place.m14, 0],
+					...[place.m21, place.m22, place.m24, 0],
+					...[place.m41, place.m42, place.m44, 0],
+				];
+		// One cell is enough while the panel is flat
+		const columns = bulge ? cellsAlong(width) : 1;
+		const rows = bulge ? cellsAlong(height) : 1;
+		itemData.set(matrix, start);
+		itemData.set(uv, start + 12);
+		itemData.set(scope.clip, start + 16);
+		itemData.set(scope.round, start + 20);
+		itemData.set(colour, start + 24);
+		itemData.set(look.border ?? NO_BORDER, start + 28);
+		itemData.set(look.borderColour ?? CLEAR, start + 32);
+		itemData.set([width, height, radius, scope.roundRadius], start + 36);
+		itemData.set(
+			[look.opacity ?? scope.opacity, title?.fill ?? 0, title?.hover ?? -NOWHERE, title ? 1 : 0],
+			start + 40
+		);
+		itemData.set([columns, rows, 0, 0], start + 44);
+		draws.push({ group, isLighten: scope.isLighten, vertices: verticesIn(columns, rows) });
+	};
 
-		const visible: number[] = [];
-		itemData.fill(0);
-		for (const [index, item] of items.entries()) {
-			if (item.bindGroup && measure(item, index, origin)) visible.push(index);
-			if (item.bindGroup && !item.hidden) setHidden(item, true);
-			if (bulge && !item.bindGroup && item.element.dataset.revealTrigger) {
-				// Still drawn by the browser, so CSS moves it to where the dome would
-				const box = item.element.getBoundingClientRect();
-				const x = ((box.left + box.width / 2 - origin.left) / origin.width) * 2 - 1;
-				const y = ((box.top + box.height / 2 - origin.top) / origin.height) * 2 - 1;
-				const dome = domeAt(x, y);
-				if (!dome) continue;
-				const scale = 1 / (1 - bulge * dome);
-				const push = (scale - 1) / 2;
-				item.element.style.scale = String(scale);
-				item.element.style.translate = `${x * origin.width * push}px ${y * origin.height * push}px`;
-			}
+	const paintBox = ({ css, border }: LayerNode, edges: Edges, scope: Scope) => {
+		const [left, top, right, bottom] = edges;
+		const width = right - left;
+		const height = bottom - top;
+		const radius = toRadius(css.borderTopLeftRadius, width, height);
+		for (const { colour, spread } of toRings(css.boxShadow))
+			emit(
+				{
+					place: [left - spread, top - spread],
+					width: width + spread * 2,
+					height: height + spread * 2,
+					group: pictures.plain,
+					colour: toColour(colour),
+					radius: radius + spread,
+				},
+				scope
+			);
+
+		const hasBorder = border.some(Boolean);
+		// A plain colour is cut to the screen, so a section thousands of px tall costs one screen's cells
+		const shown = radius || hasBorder ? edges : overlap(edges, [left, 0, right, home.height]);
+		emit(
+			{
+				place: [shown[0], shown[1]],
+				width: shown[2] - shown[0],
+				height: shown[3] - shown[1],
+				group: pictures.plain,
+				colour: toColour(css.backgroundColor),
+				radius,
+				border,
+				borderColour: hasBorder ? toColour(css.borderBottomColor) : CLEAR,
+			},
+			scope
+		);
+		const gradient = css.backgroundImage === 'none' ? null : pictures.gradientFor(css.backgroundImage, height);
+		if (gradient) emit({ place: [left, top], width, height, group: gradient, radius }, scope);
+	};
+
+	const paintArt = (node: LayerNode, box: DOMRect, edges: Edges, scope: Scope) => {
+		const { element, css, art, picture } = node;
+		const isPainted = isBitmap(node);
+		if (isPainted && picture.isStale) pictures.paintBitmap(node, page, ratio);
+		if (art === 'video') pictures.copyVideo(node);
+		const group = picture.bindGroup;
+		if (!group) {
+			isMissing ||= isPainted || (element instanceof HTMLImageElement && !element.complete);
+			return;
 		}
 
+		if (isPainted) {
+			const { offset, size } = picture;
+			const selection = document.getSelection();
+			if (art === 'text' && selection?.rangeCount && !selection.isCollapsed)
+				for (const line of selectedBoxes(element, selection)) {
+					const [left, top, right, bottom] = toEdges(line, scope.isMoved);
+					emit(
+						{
+							place: [left, top],
+							width: right - left,
+							height: bottom - top,
+							group: pictures.plain,
+							colour: highlight,
+						},
+						scope
+					);
+				}
+			const look: Look = {
+				place: [box.left - home.left + offset.x, box.top - home.top + offset.y],
+				...size,
+				group,
+			};
+			if (art === 'text') look.colour = toColour(css.color);
+			if (art === 'vector' && node.isMirrored) look.uv = MIRRORED;
+			if (art === 'title') {
+				const accent = css.getPropertyValue('--fill-accent') || css.getPropertyValue('--brand-c1');
+				look.colour = toColour(accent);
+				look.title = {
+					fill: px(css.getPropertyValue('--tfw-fill')),
+					hover: css.maskImage === 'none' ? -NOWHERE : px(css.getPropertyValue('--hover-fill')),
+				};
+			}
+			emit(look, scope);
+			return;
+		}
+
+		let uv = WHOLE;
+		if (css.objectFit === 'cover') {
+			if (element instanceof HTMLImageElement)
+				uv = coverUv(css, box, element.naturalWidth, element.naturalHeight);
+			if (element instanceof HTMLVideoElement) uv = coverUv(css, box, element.videoWidth, element.videoHeight);
+		}
+		if (scope.turn) {
+			const place = scope.turn.translate(px(css.left), px(css.top));
+			emit({ place, width: px(css.width), height: px(css.height), group, uv }, scope);
+			return;
+		}
+		const [left, top, right, bottom] = edges;
+		emit({ place: [left, top], width: right - left, height: bottom - top, group, uv }, scope);
+	};
+
+	const paint = (node: LayerNode, outer: Scope, parent: DOMRect) => {
+		const { element, css, border } = node;
+		if (!node.pseudo && !element.checkVisibility({ visibilityProperty: true })) return;
+		// The root itself is see-through: that is what hides the HTML
+		const opacity = node === tree ? 1 : outer.opacity * Number(css.opacity);
+		if (!opacity) return;
+		const box = node.pseudo ? pseudoBox(css, parent) : element.getBoundingClientRect();
+		if (box.height && (box.bottom < home.top - FAR || box.top > home.bottom + FAR)) return;
+
+		const scope: Scope = {
+			...outer,
+			opacity,
+			isLighten: outer.isLighten || node.isLighten,
+			isMoved: outer.isMoved || node.isMoved,
+		};
+		const edges = toEdges(box, scope.isMoved);
+		if (node.isTurned && element.offsetParent) {
+			// Turned about its centre, from where its layout puts it
+			const holder = element.offsetParent.getBoundingClientRect();
+			const width = px(css.width) / 2;
+			const height = px(css.height) / 2;
+			scope.turn = new DOMMatrix()
+				.translate(holder.left - home.left + px(css.left) + width, holder.top - home.top + px(css.top) + height)
+				.multiply(new DOMMatrix(css.transform))
+				.translate(-width, -height);
+		}
+		if (node.hasBox) paintBox(node, edges, scope);
+		if (node.clips) {
+			const inner: Edges = [
+				edges[0] + border[3],
+				edges[1] + border[0],
+				edges[2] - border[1],
+				edges[3] - border[2],
+			];
+			scope.clip = overlap(scope.clip, inner);
+			if (isEmpty(scope.clip)) return;
+			const radius = toRadius(css.borderTopLeftRadius, edges[2] - edges[0], edges[3] - edges[1]);
+			if (radius) {
+				scope.round = inner;
+				scope.roundRadius = Math.max(0, radius - border[0]);
+			}
+		}
+		if (node.art) paintArt(node, box, edges, scope);
+		if (node.hasVideos) {
+			for (const child of node.children) child.level = levelOf(child.css);
+			node.children.sort((one, other) => one.level - other.level);
+		}
+		for (const child of node.children) paint(child, scope, box);
+	};
+
+	// The browser's focus ring is hidden with the HTML
+	const paintFocus = (scope: Scope) => {
+		const focused = document.activeElement as HTMLElement | null;
+		if (!focused || !root.contains(focused) || !focused.matches(':focus-visible')) return;
+		const css = getComputedStyle(focused);
+		const thickness = css.outlineStyle === 'none' ? 0 : px(css.outlineWidth);
+		if (!thickness) return;
+		const reach = px(css.outlineOffset) + thickness;
+		const [left, top, right, bottom] = toEdges(focused.getBoundingClientRect(), false);
+		const isPlain = css.transform === 'none';
+		const width = isPlain ? right - left : focused.offsetWidth;
+		const height = isPlain ? bottom - top : focused.offsetHeight;
+		const radius = toRadius(css.borderTopLeftRadius, width, height);
+		// Turned with its element, about the centre
+		const place = new DOMMatrix(css.transform);
+		place.e = (left + right) / 2;
+		place.f = (top + bottom) / 2;
+
+		let { clip } = scope;
+		for (let holder = focused.parentElement; holder && holder !== root; holder = holder.parentElement)
+			if (getComputedStyle(holder).overflowX !== 'visible')
+				clip = overlap(clip, toEdges(holder.getBoundingClientRect(), false));
+		emit(
+			{
+				place: place.translate(-width / 2 - reach, -height / 2 - reach),
+				width: width + reach * 2,
+				height: height + reach * 2,
+				group: pictures.plain,
+				colour: CLEAR,
+				radius: radius && Math.max(0, radius + reach),
+				border: [thickness, thickness, thickness, thickness],
+				borderColour: toColour(css.outlineColor),
+			},
+			{ ...scope, clip }
+		);
+	};
+
+	// SECTION • Frame loop
+	const layerData = new Float32Array(LAYER_FLOATS);
+	let drawnItems = 0;
+	let isLive = false;
+
+	const update = () => {
+		if (signal.aborted) return;
+		stepBulge();
+		const frame = canvas.getBoundingClientRect();
+		if (!frame.width || !canvas.width) return;
+		if (isOutdated) readPanel();
+
+		// Where the open panel sits: the canvas's right-hand side
+		const box = panel.getBoundingClientRect();
+		const { width } = box;
+		home = new DOMRect(frame.right - width, frame.top, width, frame.height);
+		page = root.getBoundingClientRect();
+		const leftFall = home.left > 0 ? LEFT_FALL : FLAT_EDGE;
+		moveFloating(home, leftFall);
+
+		// The panel's own box, cut by the clip-path that wipes it open and closed
+		const wiped = panelCss.clipPath.match(/([\d.]+)%\)$/);
+		const left = box.left - home.left + (box.width * Number(wiped?.[1] ?? 0)) / 100;
+		const clip: Edges = [left, box.top - home.top, box.right - home.left, box.bottom - home.top];
+		const scope: Scope = {
+			opacity: 1,
+			clip,
+			round: [-NOWHERE, -NOWHERE, NOWHERE, NOWHERE],
+			roundRadius: 0,
+			isLighten: false,
+			isMoved: false,
+			turn: null,
+		};
+
+		const previousDraws = draws;
+		draws = [];
+		isMissing = false;
+		if (!isEmpty(clip)) {
+			emit({ place: [0, 0], width, height: home.height, group: pictures.plain, colour: sheet }, scope);
+			paint(tree, scope, box);
+			paintFocus(scope);
+		}
+		// Off screen, one bitmap a frame until all are ready: measuring a paragraph's lines is slow
+		for (const node of nodes.values()) {
+			if (!node.picture.isStale) continue;
+			pictures.paintBitmap(node, page, ratio);
+			break;
+		}
+
+		// Everything on screen is ready: the canvas takes over from the HTML, in one go
+		if (!isLive && !isMissing) {
+			isLive = true;
+			isDirty = true;
+			root.style.opacity = '0';
+			panel.style.background = 'transparent';
+		}
+		if (!isLive) return;
+
 		// Nothing moved: leave the last frame up
-		const isSame = !dirty && layerData[3] === bulge && itemData.every((value, i) => value === previousData[i]);
+		const used = draws.length * FLOATS_PER_ITEM;
+		const isSame =
+			!isDirty &&
+			layerData[3] === Math.fround(bulge) &&
+			drawnItems === draws.length &&
+			draws.every(({ group }, index) => group === previousDraws[index]?.group) &&
+			itemData.subarray(0, used).every((value, index) => value === previousData[index]);
 		if (isSame) return;
-		dirty = false;
-		previousData.set(itemData);
-		layerData.set([origin.width, origin.height, ratio, bulge, ...accent]);
+		isDirty = false;
+		drawnItems = draws.length;
+		previousData.set(itemData.subarray(0, used));
+
+		layerData.set([
+			frame.width,
+			frame.height,
+			ratio,
+			bulge,
+			snap(home.left - frame.left),
+			0,
+			width,
+			home.height,
+			leftFall,
+		]);
 		device.queue.writeBuffer(layerBuffer, 0, layerData);
-		device.queue.writeBuffer(itemBuffer, 0, itemData);
+		if (itemBuffer) device.queue.writeBuffer(itemBuffer, 0, itemData, 0, used);
 
 		const encoder = device.createCommandEncoder();
 		const pass = encoder.beginRenderPass({
 			colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],
 		});
-		pass.setPipeline(pipeline);
+		pass.setPipeline(over);
 		pass.setBindGroup(0, layerGroup);
-		for (const index of visible) {
-			pass.setBindGroup(1, items[index].bindGroup);
-			pass.draw(MESH_VERTICES, 1, 0, index);
+		let isLighten = false;
+		for (const [index, draw] of draws.entries()) {
+			if (draw.isLighten !== isLighten) {
+				isLighten = draw.isLighten;
+				pass.setPipeline(isLighten ? lighten : over);
+			}
+			pass.setBindGroup(1, draw.group);
+			pass.draw(draw.vertices, 1, 0, index);
 		}
 		pass.end();
 		device.queue.submit([encoder.finish()]);
 	};
-	// After Lenis, the scrubs and the tweens, so it draws this frame's positions
-	gsap.ticker.add(update);
 
 	// SECTION • Clean-up: the HTML shows again
 	const destroy = () => {
-		gsap.ticker.remove(update);
+		gsap.ticker.remove(tick);
 		resize.disconnect();
-		for (const item of items) {
-			setHidden(item, false);
-			item.element.style.scale = item.element.style.translate = '';
-			if (item.kind !== 'image') item.texture?.destroy();
-		}
-		for (const photo of photos.values())
-			void photo.then(
-				texture => texture.destroy(),
-				() => {}
-			);
+		sizes.disconnect();
+		changes.disconnect();
+		root.style.opacity = '';
+		panel.style.background = '';
+		if (floating) floating.style.scale = floating.style.translate = '';
+		for (const node of nodes.values()) forget(node);
+		pictures.destroy();
 		layerBuffer.destroy();
-		itemBuffer.destroy();
+		itemBuffer?.destroy();
 		context.unconfigure();
-		textRaster.canvas.remove();
-		titleRaster.canvas.remove();
 	};
+
+	// A microtask, so it runs once every other ticker callback has: Lenis, the scrubs, the live scenes and
+	// anything that joined later. It draws what they left, in the same frame.
+	const tick = () =>
+		queueMicrotask(() => {
+			try {
+				update();
+			} catch (error) {
+				console.warn('GpuLayer: showing the HTML instead', error);
+				controller.abort();
+			}
+		});
+	gsap.ticker.add(tick);
+
 	signal.addEventListener('abort', destroy, { once: true });
-	void device.lost.then(() => {
-		if (!signal.aborted) destroy();
-	});
+	void device.lost.then(() => controller.abort());
 }

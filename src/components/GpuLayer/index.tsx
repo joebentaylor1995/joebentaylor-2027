@@ -17,10 +17,10 @@ const isOff = typeof window !== 'undefined' && new URLSearchParams(window.locati
 
 // Component
 // ------------
-// EXPERIMENT • Draws a copy of every [data-gpu-section] in the panel with WebGPU, in exactly the
-// same place as the HTML, and bulges it towards you with scroll speed. The HTML stays in charge of layout,
-// links and screen readers. Without WebGPU, or with reduced motion, the HTML simply shows.
-const GpuLayer = ({ active }: I.GpuLayerProps) => {
+// EXPERIMENT • Draws the panel and everything in its [data-gpu-root] with WebGPU, exactly where the HTML
+// is, and bulges it towards you with scroll speed. The HTML turns see-through but stays in charge of
+// layout, links and screen readers. Without WebGPU, or with reduced motion, the HTML simply shows.
+const GpuLayer = ({ active, panelRef }: I.GpuLayerProps) => {
 	// Context
 	const { isReducedMotion } = use(PerformanceContext);
 
@@ -30,13 +30,14 @@ const GpuLayer = ({ active }: I.GpuLayerProps) => {
 	// Effects
 	useEffect(() => {
 		const canvas = canvasRef.current;
-		if (!canvas || !active || isReducedMotion || isOff || !navigator.gpu) return;
+		const panel = panelRef.current;
+		if (!canvas || !panel || !active || isReducedMotion || isOff || !navigator.gpu) return;
 		const controller = new AbortController();
 		import('./engine')
-			.then(({ createLayer }) => createLayer(canvas, controller.signal))
+			.then(({ createLayer }) => createLayer(canvas, panel, controller.signal))
 			.catch(error => console.warn('GpuLayer: showing the HTML instead', error));
 		return () => controller.abort();
-	}, [active, isReducedMotion]);
+	}, [active, isReducedMotion, panelRef]);
 
 	// Render
 	return (

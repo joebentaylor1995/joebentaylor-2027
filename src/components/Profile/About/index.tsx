@@ -195,7 +195,6 @@ const About = ({ paragraphs, images }: { paragraphs: string[]; images: AboutImag
 			ref={sectionRef}
 			className={s.jacket}
 			data-about
-			data-gpu-section
 			aria-label='About me'
 			style={
 				{

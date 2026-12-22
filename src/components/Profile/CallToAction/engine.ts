@@ -2,6 +2,7 @@
 // ------------
 
 import { getSettings, getSettingsTarget, subscribe } from '@parts/ProfileReveal/Settings/store';
+import { announceDrawn } from '@utils/announceDrawn';
 import { canHover } from '@utils/desktopHover';
 import {
 	ageRainRipples,
@@ -450,6 +451,7 @@ export function createMatrix(canvas: HTMLCanvasElement, section: HTMLElement): M
 
 		drawBackdropPass(gpu);
 		drawRainPass(gpu);
+		announceDrawn(canvas);
 		publishShake();
 		publishPhase();
 	}

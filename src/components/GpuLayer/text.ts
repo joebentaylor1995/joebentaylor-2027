@@ -1,13 +1,17 @@
 // Helpers
 // ------------
-// A word's box on each line it sits on: nearly always one, but a hyphenated word can wrap
-function* wordRuns(node: Text) {
+const ownTextNodes = (element: Element) =>
+	Array.from(element.childNodes).filter((node): node is Text => node instanceof Text && Boolean(node.data.trim()));
+
+// A word's box on each line it sits on: nearly always one, but a hyphenated word can wrap.
+// `apart` places every letter by itself, for spacing a canvas can't do (such as tabular figures).
+function* wordRuns(node: Text, apart: boolean) {
 	const range = document.createRange();
 	for (const match of node.data.matchAll(/\S+/g)) {
 		const end = match.index + match[0].length;
 		range.setStart(node, match.index);
 		range.setEnd(node, end);
-		if (range.getClientRects().length === 1) {
+		if (!apart && range.getClientRects().length === 1) {
 			yield { text: match[0], box: range.getBoundingClientRect() };
 			continue;
 		}
@@ -16,7 +20,7 @@ function* wordRuns(node: Text) {
 			range.setStart(node, index);
 			range.setEnd(node, index + 1);
 			const box = range.getBoundingClientRect();
-			if (run && Math.abs(run.box.top - box.top) < 1) run.text += node.data[index];
+			if (run && !apart && Math.abs(run.box.top - box.top) < 1) run.text += node.data[index];
 			else {
 				if (run) yield run;
 				run = { text: node.data[index], box };
@@ -28,31 +32,41 @@ function* wordRuns(node: Text) {
 
 // Exports
 // ------------
-// Paints an element's text and icons into a canvas that covers `bounds` (viewport px, on whole
-// device pixels). Each word goes exactly where the browser laid it out. Baselines land on whole
-// CSS px, as they do in the page.
-export function paintText(context: CanvasRenderingContext2D, element: HTMLElement, bounds: DOMRect, ratio: number) {
+export const hasOwnText = (element: Element) => ownTextNodes(element).length > 0;
+
+// Sizes a canvas to cover `bounds` (viewport px, on whole device pixels), ready to paint in CSS px
+export function prepareRaster(context: CanvasRenderingContext2D, bounds: DOMRect, ratio: number) {
 	context.canvas.width = Math.round(bounds.width * ratio);
 	context.canvas.height = Math.round(bounds.height * ratio);
 	context.setTransform(ratio, 0, 0, ratio, 0, 0);
+	context.fillStyle = '#fff';
+}
 
-	const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-	for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-		const parent = node.parentElement;
-		if (!parent || !node.data.trim() || parent.closest('svg')) continue;
-		const css = getComputedStyle(parent);
-		context.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-		context.letterSpacing = css.letterSpacing === 'normal' ? '0px' : css.letterSpacing;
-		context.fillStyle = css.color;
-		const ascent = Math.round(context.measureText('x').fontBoundingBoxAscent);
-		for (const { text, box } of wordRuns(node)) {
-			const baseline = Math.round(box.top + ascent) - bounds.top;
+// Paints an element's own text in white, for the shader to colour. Each word goes exactly where the browser
+// laid it out. Baselines land on whole screen pixels from `anchorTop`, as the browser's do.
+export function paintText(context: CanvasRenderingContext2D, element: Element, bounds: DOMRect, anchorTop: number) {
+	const css = getComputedStyle(element);
+	const scale = window.devicePixelRatio;
+	const setFont = (size: number) => {
+		context.font = `${css.fontStyle} ${css.fontWeight} ${size}px ${css.fontFamily}`;
+	};
+	const size = Number.parseFloat(css.fontSize);
+	// Measured at the size it has on screen: browsers round it there
+	setFont(size * scale);
+	const ascent = Math.round(context.measureText('x').fontBoundingBoxAscent);
+	setFont(size);
+	context.letterSpacing = css.letterSpacing === 'normal' ? '0px' : css.letterSpacing;
+	for (const node of ownTextNodes(element)) {
+		for (const { text, box } of wordRuns(node, css.fontVariantNumeric !== 'normal')) {
+			const baseline = Math.round((box.top - anchorTop) * scale + ascent) / scale + anchorTop - bounds.top;
 			const cased = css.textTransform === 'uppercase' ? text.toUpperCase() : text;
 			context.fillText(cased, box.left - bounds.left, baseline);
 		}
 	}
+}
 
-	for (const path of element.querySelectorAll<SVGPathElement>('svg path')) {
+export function paintIcon(context: CanvasRenderingContext2D, icon: Element, bounds: DOMRect) {
+	for (const path of icon.querySelectorAll<SVGPathElement>('path')) {
 		const matrix = path.getScreenCTM();
 		if (!matrix) continue;
 		context.save();
@@ -60,5 +74,21 @@ export function paintText(context: CanvasRenderingContext2D, element: HTMLElemen
 		context.fillStyle = getComputedStyle(path).fill;
 		context.fill(new Path2D(path.getAttribute('d') ?? ''));
 		context.restore();
+	}
+}
+
+// The boxes behind an element's selected text
+export function* selectedBoxes(element: Element, selection: Selection) {
+	const selected = selection.getRangeAt(0);
+	const range = document.createRange();
+	for (const node of ownTextNodes(element)) {
+		if (!selected.intersectsNode(node)) continue;
+		range.setStart(node, node === selected.startContainer ? selected.startOffset : 0);
+		range.setEnd(node, node === selected.endContainer ? selected.endOffset : node.length);
+		// As tall as the line, so there are no gaps between them
+		for (const box of range.getClientRects()) {
+			const gap = Math.max(0, (Number.parseFloat(getComputedStyle(element).lineHeight) || 0) - box.height);
+			yield new DOMRect(box.left, box.top - gap / 2, box.width, box.height + gap);
+		}
 	}
 }

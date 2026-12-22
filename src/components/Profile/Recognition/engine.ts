@@ -2,6 +2,7 @@
 // ------------
 
 import { getSettings, getSettingsTarget } from '@parts/ProfileReveal/Settings/store';
+import { announceDrawn } from '@utils/announceDrawn';
 import { canHover } from '@utils/desktopHover';
 import { frameStep } from '@utils/frameClock';
 import { yieldSceneWork } from '@utils/prepareScene';
@@ -546,6 +547,7 @@ export function createRecognition(
 
 		placeCards(size, ease, hovered);
 		renderLayers();
+		announceDrawn(canvas);
 	}
 
 	// Ticker callback, stepped by this frame's vsync interval

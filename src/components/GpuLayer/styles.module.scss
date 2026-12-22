@@ -1,20 +1,19 @@
 // Styles: GpuLayer
 // ------------
 
-// NOTE • Takes no space and sticks to the top of the panel, so the canvas always covers what is
-// on screen. It sits over the sections and under the toolbar, which comes later at the same z-index.
+// NOTE • Sits behind the panel (which turns see-through) and a tenth wider, so the left edge has room to
+// bow out. 97.1rem is the panel's own width, in ProfileReveal.
 .jacket {
-	position: sticky;
+	position: absolute;
+	z-index: 3;
 	top: 0;
-	z-index: 1;
-	height: 0;
+	right: 0;
+	width: calc(min(100%, 97.1rem) * 1.1);
+	height: 100dvh;
 	pointer-events: none;
 }
 
 .canvas {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100dvh;
+	display: block;
+	margin-left: auto;
 }

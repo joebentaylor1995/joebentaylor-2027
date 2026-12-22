@@ -468,6 +468,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 	return (
 		<div ref={jacketRef} className={s.jacket} data-state={isOpen ? 'open' : active ? 'closing' : 'closed'}>
 			{Settings && <Settings />}
+			<GpuLayer active={profilePresent || keptPresent} panelRef={panelRef} />
 			<div
 				ref={panelRef}
 				id='profile-panel'
@@ -479,7 +480,6 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 				inert={!active}
 			>
 				<div ref={panelContentRef} className={s.panelContent}>
-					<GpuLayer active={profilePresent || keptPresent} />
 					<div className={s.toolbar}>
 						<button
 							ref={closeRef}
@@ -487,6 +487,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 							className={s.closeButton}
 							aria-label={isProject ? 'Close project' : 'Close profile'}
 							data-cursor-sticky
+							data-gpu-float
 							onClick={close}
 						>
 							<Image src='/images/reviews/arrow.svg' width={16} height={11} alt='' />
