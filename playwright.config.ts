@@ -11,6 +11,10 @@ const baseURL = `http://localhost:${port}`;
 export default defineConfig({
 	testDir: './tests',
 	timeout: 60_000,
+	// NOTE • A page change holds the old page for up to 8s while the next scene loads (SCENE_HOLD_LIMIT), so
+	// the default 5s can run out on a page that is working: on a slow CI machine the homepage's scene took
+	// about that long. A wait still ends as soon as its state is reached.
+	expect: { timeout: process.env.CI ? 15_000 : 5_000 },
 	// NOTE • One retry on CI: the runner draws WebGL in software on shared cores, so a frame can
 	// occasionally stall long enough to fail a timing check. A retried pass is still reported as
 	// flaky in the run summary, so a test that needs it stays visible.

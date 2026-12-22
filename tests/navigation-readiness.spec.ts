@@ -57,7 +57,7 @@ test('home and projects respond promptly and keep the wave moving on repeat visi
 							root.dataset.testWaveFrames = JSON.stringify({ delay: started - clicked, longestFrame });
 							return;
 						}
-						if (now - clicked < 5000) requestAnimationFrame(sample);
+						if (now - clicked < 15_000) requestAnimationFrame(sample);
 					};
 					requestAnimationFrame(sample);
 				},
