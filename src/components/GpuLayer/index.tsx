@@ -20,7 +20,7 @@ const isOff = typeof window !== 'undefined' && new URLSearchParams(window.locati
 // EXPERIMENT • Draws the panel and everything in its [data-gpu-root] with WebGPU, exactly where the HTML
 // is, and bulges it towards you with scroll speed. The HTML turns see-through but stays in charge of
 // layout, links and screen readers. Without WebGPU, or with reduced motion, the HTML simply shows.
-const GpuLayer = ({ active, panelRef }: I.GpuLayerProps) => {
+const GpuLayer = ({ active, panelRef, coverRef }: I.GpuLayerProps) => {
 	// Context
 	const { isReducedMotion } = use(PerformanceContext);
 
@@ -34,10 +34,10 @@ const GpuLayer = ({ active, panelRef }: I.GpuLayerProps) => {
 		if (!canvas || !panel || !active || isReducedMotion || isOff || !navigator.gpu) return;
 		const controller = new AbortController();
 		import('./engine')
-			.then(({ createLayer }) => createLayer(canvas, panel, controller.signal))
+			.then(({ createLayer }) => createLayer(canvas, panel, controller.signal, coverRef?.current))
 			.catch(error => console.warn('GpuLayer: showing the HTML instead', error));
 		return () => controller.abort();
-	}, [active, isReducedMotion, panelRef]);
+	}, [active, isReducedMotion, panelRef, coverRef]);
 
 	// Render
 	return (

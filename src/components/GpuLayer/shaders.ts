@@ -1,3 +1,7 @@
+// Imports
+// ------------
+import { WAVE_WIDTH } from './css';
+
 // Constants
 // ------------
 // The surface is a grid of cells about this wide (px), fine enough to follow the bulge
@@ -40,6 +44,7 @@ struct Item {
 	hover: f32,
 	isTitle: f32,
 	cells: vec2f,
+	unfilled: f32, // how bright a title is before its wave reaches it
 }
 
 struct Varyings {
@@ -61,8 +66,7 @@ const BLEED = 1.0;
 const MIP_BIAS = -0.5;
 // The titles' CSS gradients: 97deg, with 8% either side of the wave
 const WAVE_DIRECTION = vec2f(0.99255, 0.12187);
-const WAVE_WIDTH = 8.0;
-const UNFILLED = 0.2;
+const WAVE_WIDTH = ${WAVE_WIDTH}.0;
 const HOVER_DIMMED = 0.4;
 
 @vertex
@@ -115,7 +119,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
 		let length = dot(item.size, WAVE_DIRECTION);
 		let along = (dot(in.local - item.size * 0.5, WAVE_DIRECTION) / length + 0.5) * 100.0;
 		var wave = mix(vec4f(1.0), item.colour, saturate((along - item.fill + WAVE_WIDTH) / WAVE_WIDTH));
-		wave = mix(wave, vec4f(UNFILLED), saturate((along - item.fill) / WAVE_WIDTH));
+		wave = mix(wave, vec4f(item.unfilled), saturate((along - item.fill) / WAVE_WIDTH));
 		let lit = saturate((along - item.hover + WAVE_WIDTH) / (2.0 * WAVE_WIDTH));
 		colour = wave * colour.a * mix(HOVER_DIMMED, 1.0, lit);
 	} else {

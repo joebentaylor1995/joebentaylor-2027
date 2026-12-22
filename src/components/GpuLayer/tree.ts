@@ -21,6 +21,10 @@ export interface LayerNode {
 	isTurned: boolean;
 	isMirrored: boolean;
 	isLighten: boolean;
+	// Has a clip-path: inset() that may be moving
+	isCut: boolean;
+	// The styles of a reveal that sweeps a wave of light through this text, while it runs
+	wave: CSSStyleDeclaration | null;
 	// Its videos swap stacking order as they crossfade
 	hasVideos: boolean;
 	level: number;
@@ -69,6 +73,8 @@ const createNode = (element: HTMLElement, pseudo: LayerNode['pseudo']): LayerNod
 		isTurned: false,
 		isMirrored: false,
 		isLighten: false,
+		isCut: false,
+		wave: null,
 		hasVideos: false,
 		level: 0,
 		children: [],
@@ -88,6 +94,12 @@ const createNode = (element: HTMLElement, pseudo: LayerNode['pseudo']): LayerNod
 
 // Exports
 // ------------
+// Content only the browser can draw (a YouTube player, say). It keeps showing, over the canvas.
+export const LIVE = '[data-gpu-live]';
+
+// A word that a reveal slides into place
+export const isWord = (element: HTMLElement) => 'revealWord' in element.dataset;
+
 export const isBitmap = ({ art }: LayerNode) => art === 'text' || art === 'title' || art === 'icon' || art === 'vector';
 
 // Reads which elements paint something, and what about them never changes from frame to frame.
@@ -109,6 +121,7 @@ export function readTree(root: HTMLElement, known: Map<Element, LayerNode>) {
 		node.isTurned = !is2D || Math.abs(b) > 1e-4;
 		node.isMirrored = a < 0;
 		node.isLighten = css.mixBlendMode === 'lighten';
+		node.isCut = css.clipPath !== 'none';
 		node.level = levelOf(css);
 		return node;
 	};
@@ -119,15 +132,17 @@ export function readTree(root: HTMLElement, known: Map<Element, LayerNode>) {
 		return inspect(node).hasBox ? [node] : [];
 	};
 
-	const read = (element: HTMLElement, anchor: Element): LayerNode[] => {
-		// Text for screen readers only
-		if (getComputedStyle(element).clipPath !== 'none') return [];
+	const read = (element: HTMLElement, anchor: Element, wave: LayerNode['wave']): LayerNode[] => {
+		// What the browser draws, and text for screen readers only
+		if (element.matches(LIVE)) return [];
+		if (element.offsetWidth <= 1 && getComputedStyle(element).clipPath !== 'none') return [];
 		const node = inspect(known.get(element) ?? createNode(element, ''));
-		node.anchor = node.isMoved ? element : anchor;
+		node.wave = element.dataset.revealVariant === 'wave' ? node.css : wave;
+		node.anchor = node.isMoved && !isWord(element) ? element : anchor;
 		const inner = node.art === 'icon' ? [] : (Array.from(element.children) as HTMLElement[]);
 		node.children = [
 			...readPseudo(element, '::before'),
-			...inner.flatMap(child => read(child, node.anchor)),
+			...inner.flatMap(child => read(child, node.anchor, node.wave)),
 			...readPseudo(element, '::after'),
 		].sort((one, other) => one.level - other.level);
 		node.hasVideos = node.children.some(({ art }) => art === 'video');
@@ -136,6 +151,6 @@ export function readTree(root: HTMLElement, known: Map<Element, LayerNode>) {
 		return [node];
 	};
 
-	const [tree] = read(root, root);
+	const [tree] = read(root, root, null);
 	return { tree, nodes };
 }

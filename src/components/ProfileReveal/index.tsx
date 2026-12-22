@@ -468,7 +468,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 	return (
 		<div ref={jacketRef} className={s.jacket} data-state={isOpen ? 'open' : active ? 'closing' : 'closed'}>
 			{Settings && <Settings />}
-			<GpuLayer active={profilePresent || keptPresent} panelRef={panelRef} />
+			<GpuLayer key={shown} active={isProject ? active : profilePresent || keptPresent} panelRef={panelRef} />
 			<div
 				ref={panelRef}
 				id='profile-panel'

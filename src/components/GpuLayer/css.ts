@@ -39,6 +39,44 @@ export const toRadius = (value: string, width: number, height: number) => {
 	return Math.min(radius, width / 2, height / 2);
 };
 
+// What a clip-path: inset() leaves showing of a box, or null if it isn't one. Halfway through a transition
+// the browser writes its lengths as calc(50% - 3px).
+export const toInset = (value: string, width: number, height: number) => {
+	const [, sides, round = ''] = value.match(/^inset\((.*?)(?: round (.*))?\)$/) ?? [];
+	if (!sides) return null;
+	const parts = sides.match(/calc\([^)]*\)|\S+/g) ?? [];
+	const toLength = (part: string, whole: number) =>
+		Array.from(part.matchAll(/(-?)\s*([\d.]+)(%|px)/g)).reduce(
+			(sum, [, sign, size, unit]) => sum + Number(`${sign}${size}`) * (unit === '%' ? whole / 100 : 1),
+			0
+		);
+	const [top = '', right = top, bottom = top, left = right] = parts;
+	const inset = {
+		top: toLength(top, height),
+		right: toLength(right, width),
+		bottom: toLength(bottom, height),
+		left: toLength(left, width),
+	};
+	const radius = toRadius(round, width - inset.left - inset.right, height - inset.top - inset.bottom);
+	return { ...inset, radius: Math.max(0, radius) };
+};
+
+// A solid copy of the text, straight above or below it: how far down it is, and its colour
+// shortcut: blurred or sideways text shadows aren't drawn, add them when the panel has one
+export const toTextCopy = (shadow: string) => {
+	const [, colour, drop] = shadow.match(/^((?:rgba?|color)\([^)]*\)) 0px (-?[\d.]+)px 0px$/) ?? [];
+	return colour ? { colour, drop: Number(drop) } : null;
+};
+
+// Where an object-fit: cover picture sits in its box, as the part of the texture that shows
+export const coverUv = (css: CSSStyleDeclaration, box: DOMRect, width: number, height: number) => {
+	const scale = Math.max(box.width / width, box.height / height);
+	const shownWidth = box.width / (width * scale);
+	const shownHeight = box.height / (height * scale);
+	const [x, y] = css.objectPosition.split(' ').map(part => px(part) / 100);
+	return [(1 - shownWidth) * x, (1 - shownHeight) * y, shownWidth, shownHeight];
+};
+
 // The rings of a box-shadow made only of spread, such as `0 0 0 4px`
 // shortcut: blurred or offset shadows aren't drawn, add them when the panel has one
 export const toRings = (shadow: string) =>
@@ -49,6 +87,22 @@ export const toRings = (shadow: string) =>
 
 // Gradients
 // ------------
+// How far the titles' wave has got, read from their CSS gradient: white, an accent if there is one, then dim.
+// The dim part starts WAVE_WIDTH after the wave.
+export const WAVE_WIDTH = 8;
+export const toWave = (gradient: string) => {
+	const stops = Array.from(gradient.matchAll(/((?:rgba?|color)\([^)]*\)) (-?[\d.]+)%/g), ([, colour, at]) => ({
+		colour,
+		at: Number(at),
+	}));
+	const dim = stops.at(-1)?.colour;
+	// Some gradients repeat the dim colour at 100%: the wave ends where it first shows
+	const end = stops.findIndex(({ colour }) => colour === dim);
+	if (!dim || end < 1) return null;
+	const before = stops[end - 1].colour;
+	return { fill: stops[end].at - WAVE_WIDTH, dim, accent: before === stops[0].colour ? null : before };
+};
+
 // CSS blends a gradient in Oklab when any of its colours is written the modern way (a color-mix, say)
 const toLinear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 const toGamma = (value: number) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055);

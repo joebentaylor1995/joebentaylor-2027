@@ -62,6 +62,7 @@ const ProjectOverview = ({ overview, eyebrow }: ProjectOverviewProps) => (
 												width={96}
 												height={96}
 												quality={90}
+												crossOrigin='anonymous'
 												data-cursor-sticky
 												data-cursor-fit
 											/>

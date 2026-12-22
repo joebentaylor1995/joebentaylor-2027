@@ -41,10 +41,12 @@ const Media = ({ media, sizes }: MediaProps) => {
 	// NOTE • Only full-width tiles read this; two-up tiles keep their fixed shape
 	const aspect = media.type === 'youtube' ? YOUTUBE_ASPECT : media.type === 'gallery' ? null : media.aspect;
 	const style = aspect ? ({ '--media-aspect': aspect } as CSSProperties) : undefined;
+	// NOTE • GpuLayer can't draw YouTube's player or the galleries' turning cards, so they stay as HTML
+	const isLive = media.type === 'youtube' || media.type === 'gallery';
 
 	// Render
 	return (
-		<div className={s.mediaSlot} data-media-tile>
+		<div className={s.mediaSlot} data-media-tile data-gpu-live={isLive || undefined}>
 			<figure className={s.media} style={style}>
 				{media.type === 'gallery' ? (
 					<AnimatedGallery
@@ -58,7 +60,8 @@ const Media = ({ media, sizes }: MediaProps) => {
 				) : media.type === 'youtube' ? (
 					<YouTube key={media.src} media={media} sizes={sizes} />
 				) : (
-					<Image src={media.src} alt={media.alt} fill sizes={sizes} quality={90} />
+					// crossOrigin lets GpuLayer read an SVG, which comes straight from the CMS's domain
+					<Image src={media.src} alt={media.alt} fill sizes={sizes} quality={90} crossOrigin='anonymous' />
 				)}
 			</figure>
 		</div>
@@ -112,7 +115,7 @@ export const DualMedia = ({ media }: DualMediaProps) => (
 // An animated image gallery in a single tile
 export const GalleryMedia = ({ animation, images, background }: GalleryMediaProps) => (
 	<div className={s.jacket} data-media-layout='gallery'>
-		<div className={s.mediaSlot} data-media-tile>
+		<div className={s.mediaSlot} data-media-tile data-gpu-live>
 			<figure className={s.media}>
 				<AnimatedGallery animation={animation} images={images} background={background} sizes={GALLERY_SIZES} />
 			</figure>

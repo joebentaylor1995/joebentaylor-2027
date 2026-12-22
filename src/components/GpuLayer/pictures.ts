@@ -1,10 +1,10 @@
 // Imports
 // ------------
 import { decodePhoto } from '@utils/webgl';
-import { toGradient } from './css';
+import { coverUv, toGradient } from './css';
 import { MIP_SHADER } from './shaders';
 import { isChromium, paintIcon, paintText, prepareRaster } from './text';
-import type { LayerNode } from './tree';
+import { isWord, type LayerNode } from './tree';
 
 // Constants
 // ------------
@@ -79,26 +79,34 @@ export function createPictures(
 		const box = element.getBoundingClientRect();
 		if (!box.width || !box.height) return;
 
+		// A word still sliding in is painted for where it comes to rest
+		const slide = new DOMMatrixReadOnly(isWord(element) ? css.transform : 'none');
+		const origin = { left: page.left + slide.e, top: page.top + slide.f };
 		const pad = art === 'text' ? Number.parseFloat(css.fontSize) * TEXT_PAD : 0;
-		const left = Math.floor((box.left - page.left - pad) * ratio) / ratio;
-		const top = Math.floor((box.top - page.top - pad) * ratio) / ratio;
-		const width = Math.ceil((box.right - page.left + pad) * ratio) / ratio - left;
-		const height = Math.ceil((box.bottom - page.top + pad) * ratio) / ratio - top;
-		const bounds = new DOMRect(left + page.left, top + page.top, width, height);
+		const left = Math.floor((box.left - origin.left - pad) * ratio) / ratio;
+		const top = Math.floor((box.top - origin.top - pad) * ratio) / ratio;
+		const width = Math.ceil((box.right - origin.left + pad) * ratio) / ratio - left;
+		const height = Math.ceil((box.bottom - origin.top + pad) * ratio) / ratio - top;
+		const bounds = new DOMRect(left + origin.left, top + origin.top, width, height);
 		picture.offset = { x: bounds.left - box.left, y: bounds.top - box.top };
 		picture.size = { width, height };
 
 		const raster = art === 'title' ? largeRaster : smallRaster;
 		prepareRaster(raster, bounds, ratio);
 		if (art === 'icon') paintIcon(raster, element, bounds);
-		else if (art === 'vector') raster.drawImage(element as HTMLImageElement, 0, 0, width, height);
-		else {
+		else if (art === 'vector') {
+			const image = element as HTMLImageElement;
+			const [x, y, shownWidth, shownHeight] =
+				css.objectFit === 'cover' ? coverUv(css, box, image.naturalWidth, image.naturalHeight) : [0, 0, 1, 1];
+			const [fullWidth, fullHeight] = [width / shownWidth, height / shownHeight];
+			raster.drawImage(image, -x * fullWidth, -y * fullHeight, fullWidth, fullHeight);
+		} else {
 			const anchor = node.anchor.getBoundingClientRect().top - page.top;
 			paintText(
 				raster,
 				element,
 				bounds,
-				page.top + Math.round(anchor * window.devicePixelRatio) / window.devicePixelRatio
+				origin.top + Math.round(anchor * window.devicePixelRatio) / window.devicePixelRatio
 			);
 		}
 		copy(node, raster.canvas, raster.canvas.width, raster.canvas.height);

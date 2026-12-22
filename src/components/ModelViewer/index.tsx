@@ -87,7 +87,15 @@ const ModelViewer = ({ src, poster, alt, background, sizes }: I.ModelViewerProps
 	// Render
 	return (
 		<div className={s.jacket} data-state={status} style={style}>
-			<Image className={s.poster} src={poster} alt={isReady ? '' : alt} fill sizes={sizes} quality={90} />
+			<Image
+				className={s.poster}
+				src={poster}
+				alt={isReady ? '' : alt}
+				fill
+				sizes={sizes}
+				quality={90}
+				crossOrigin='anonymous'
+			/>
 			<canvas
 				ref={canvasRef}
 				className={s.canvas}

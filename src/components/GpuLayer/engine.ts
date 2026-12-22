@@ -3,12 +3,13 @@
 import { getBulge } from '@parts/ProfileReveal/Settings/store';
 import { DRAWN_EVENT } from '@utils/announceDrawn';
 import { frameStep } from '@utils/frameClock';
+import { observeScenePause } from '@utils/observeScenePause';
 import { gsap } from 'gsap';
-import { type Colour, px, toColour, toRadius, toRings } from './css';
+import { type Colour, coverUv, px, toColour, toInset, toRadius, toRings, toTextCopy, toWave } from './css';
 import { createPictures } from './pictures';
 import { cellsAlong, LAYER_SHADER, verticesIn } from './shaders';
 import { selectedBoxes } from './text';
-import { isBitmap, type LayerNode, levelOf, readTree } from './tree';
+import { isBitmap, type LayerNode, LIVE, levelOf, readTree } from './tree';
 
 // Constants
 // ------------
@@ -65,7 +66,7 @@ interface Look {
 	border?: number[];
 	borderColour?: Colour;
 	opacity?: number;
-	title?: { fill: number; hover: number };
+	title?: { fill: number; hover: number; unfilled: number };
 }
 
 interface Dome {
@@ -115,15 +116,6 @@ const overlap = (one: Edges, other: Edges): Edges => [
 ];
 const isEmpty = ([left, top, right, bottom]: Edges) => right <= left || bottom <= top;
 
-// Where an object-fit: cover picture sits in its box, as the part of the texture that shows
-const coverUv = (css: CSSStyleDeclaration, box: DOMRect, width: number, height: number) => {
-	const scale = Math.max(box.width / width, box.height / height);
-	const shownWidth = box.width / (width * scale);
-	const shownHeight = box.height / (height * scale);
-	const [x, y] = css.objectPosition.split(' ').map(part => px(part) / 100);
-	return [(1 - shownWidth) * x, (1 - shownHeight) * y, shownWidth, shownHeight];
-};
-
 // A ::before or ::after has no box to measure: its styles place it inside its element's
 const pseudoBox = (css: CSSStyleDeclaration, parent: DOMRect) => {
 	const { a, d, e, f } = new DOMMatrixReadOnly(css.transform);
@@ -138,8 +130,15 @@ const pseudoBox = (css: CSSStyleDeclaration, parent: DOMRect) => {
 
 // Exports
 // ------------
-export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement, closed: AbortSignal) {
-	const root = panel.querySelector<HTMLElement>('[data-gpu-root]');
+// `cover` is what the panel is uncovered from under, as its clip-path wipes back from the right
+export async function createLayer(
+	canvas: HTMLCanvasElement,
+	panel: HTMLElement,
+	closed: AbortSignal,
+	cover?: HTMLElement | null
+) {
+	// The side panel holds the profile and a project, one of them hidden
+	const root = panel.querySelector<HTMLElement>(':not([hidden]) > [data-gpu-root]');
 	const holder = canvas.parentElement;
 	const context = canvas.getContext('webgpu') as unknown as GPUCanvasContext | null;
 	if (!root || !holder || !context) throw new Error('No content or WebGPU canvas');
@@ -206,6 +205,19 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 	let itemBuffer: GPUBuffer | undefined;
 	let layerGroup: GPUBindGroup;
 	let isOutdated = true;
+	let isLive = false;
+	let floating: HTMLElement[] = [];
+
+	// The HTML turns see-through, all but what the browser has to draw and the elements around it
+	const hidden = new Set<HTMLElement>();
+	const hide = (element: HTMLElement) => {
+		if (element.matches(LIVE)) return;
+		hidden.add(element);
+		if (element.querySelector(LIVE)) {
+			element.style.background = 'transparent';
+			for (const child of element.children) hide(child as HTMLElement);
+		} else element.style.opacity = '0';
+	};
 
 	const sizes = new ResizeObserver(entries => {
 		for (const { target } of entries) {
@@ -231,6 +243,8 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 			if (isBitmap(node)) sizes.observe(element);
 			if (art === 'photo' && (element as HTMLImageElement).complete) void pictures.showPhoto(node);
 		}
+		floating = Array.from(panel.querySelectorAll<HTMLElement>(`[data-gpu-float], ${LIVE}`));
+		if (isLive) hide(root);
 
 		const capacity = (nodes.size * 2 + SPARE_ITEMS) * FLOATS_PER_ITEM;
 		if (capacity <= itemData.length) return;
@@ -263,7 +277,7 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		childList: true,
 		characterData: true,
 		attributes: true,
-		attributeFilter: ['data-state', 'hidden'],
+		attributeFilter: ['data-state', 'data-reveal-pending', 'hidden'],
 	});
 
 	// A live scene's pixels only last until the browser shows them, so they are copied as it draws
@@ -303,18 +317,15 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 	// SECTION • Bulge
 	let bulge = 0;
 	let bulgeSpeed = 0;
-	let lastScroll = panel.scrollTop;
-	const stepBulge = ({
-		bulgeMax,
-		bulgePerSpeed,
-		bulgeStiffness,
-		bulgeDamping,
-		bulgeHold,
-	}: ReturnType<typeof getBulge>) => {
+	let lastTop: number | undefined;
+	// `top` is where the content starts on the canvas, whatever it is that scrolls it
+	const stepBulge = (
+		top: number,
+		{ bulgeMax, bulgePerSpeed, bulgeStiffness, bulgeDamping, bulgeHold }: ReturnType<typeof getBulge>
+	) => {
 		const elapsed = frameStep();
-		const scroll = panel.scrollTop;
-		const speed = elapsed ? Math.abs(scroll - lastScroll) / elapsed : 0;
-		lastScroll = scroll;
+		const speed = elapsed ? Math.abs(top - (lastTop ?? top)) / elapsed : 0;
+		lastTop = top;
 
 		const height = Math.abs(bulgeMax);
 		const target = Math.sign(bulgeMax) * (bulgeHold ? height : Math.min(speed * bulgePerSpeed, height));
@@ -324,20 +335,18 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		if (!target && Math.abs(bulge) < AT_REST && Math.abs(bulgeSpeed) < AT_REST) bulge = bulgeSpeed = 0;
 	};
 
-	// The close button stays with the browser (it blurs what is behind it on phones), moved to where
-	// the dome puts it
-	const floating = panel.querySelector<HTMLElement>('[data-gpu-float]');
-	const moveFloating = (home: DOMRect, dome: Dome) => {
-		if (!floating) return;
-		if (floating.style.scale) floating.style.scale = floating.style.translate = '';
+	// The close button stays with the browser (it blurs what is behind it on phones), as does what only the
+	// browser can draw. They move to where the dome puts them, without bending.
+	const moveFloating = (element: HTMLElement, home: DOMRect, dome: Dome) => {
+		if (element.style.scale) element.style.scale = element.style.translate = '';
 		if (!bulge) return;
-		const box = floating.getBoundingClientRect();
+		const box = element.getBoundingClientRect();
 		const x = ((box.left + box.width / 2 - home.left) / home.width) * 2 - 1;
 		const y = ((box.top + box.height / 2 - home.top) / home.height) * 2 - 1;
 		const scale = 1 / (1 - bulge * domeAt(x, y, dome));
 		const push = (scale - 1) / 2;
-		floating.style.scale = String(scale);
-		floating.style.translate = `${x * home.width * push}px ${y * home.height * push}px`;
+		element.style.scale = String(scale);
+		element.style.translate = `${x * home.width * push}px ${y * home.height * push}px`;
 	};
 
 	// SECTION • Painting
@@ -388,7 +397,7 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 			[look.opacity ?? scope.opacity, title?.fill ?? 0, title?.hover ?? -NOWHERE, title ? 1 : 0],
 			start + 40
 		);
-		itemData.set([columns, rows, 0, 0], start + 44);
+		itemData.set([columns, rows, title?.unfilled ?? 0, 0], start + 44);
 		draws.push({ group, isLighten: scope.isLighten, vertices: verticesIn(columns, rows) });
 	};
 
@@ -463,15 +472,27 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 				...size,
 				group,
 			};
-			if (art === 'text') look.colour = toColour(css.color);
+			if (art === 'text' || art === 'title') look.colour = toColour(css.color);
 			if (art === 'vector' && node.isMirrored) look.uv = MIRRORED;
-			if (art === 'title') {
-				const accent = css.getPropertyValue('--fill-accent') || css.getPropertyValue('--brand-c1');
-				look.colour = toColour(accent);
+			const lit = art === 'title' ? css : node.wave;
+			const wave = lit?.backgroundClip === 'text' && toWave(lit.backgroundImage);
+			if (wave) {
+				const unfilled = toColour(wave.dim)[3];
+				const halfway = (1 + unfilled) / 2;
+				look.colour = wave.accent ? toColour(wave.accent) : [halfway, halfway, halfway, halfway];
 				look.title = {
-					fill: px(css.getPropertyValue('--tfw-fill')),
+					fill: wave.fill,
 					hover: css.maskImage === 'none' ? -NOWHERE : px(css.getPropertyValue('--hover-fill')),
+					unfilled,
 				};
+			}
+			const copy = art === 'text' && css.textShadow !== 'none' && toTextCopy(css.textShadow);
+			if (copy) {
+				const place: [number, number] = [
+					box.left - home.left + offset.x,
+					box.top - home.top + offset.y + copy.drop,
+				];
+				emit({ ...look, place, colour: toColour(copy.colour) }, scope);
 			}
 			emit(look, scope);
 			return;
@@ -489,14 +510,17 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 			return;
 		}
 		const [left, top, right, bottom] = edges;
-		emit({ place: [left, top], width: right - left, height: bottom - top, group, uv }, scope);
+		const width = right - left;
+		const height = bottom - top;
+		const radius = toRadius(css.borderTopLeftRadius, width, height);
+		emit({ place: [left, top], width, height, group, uv, radius }, scope);
 	};
 
 	const paint = (node: LayerNode, outer: Scope, parent: DOMRect) => {
 		const { element, css, border } = node;
 		if (!node.pseudo && !element.checkVisibility({ visibilityProperty: true })) return;
-		// The root itself is see-through: that is what hides the HTML
-		const opacity = node === tree ? 1 : outer.opacity * Number(css.opacity);
+		// What the layer hid is see-through only as HTML
+		const opacity = hidden.has(element) && !node.pseudo ? outer.opacity : outer.opacity * Number(css.opacity);
 		if (!opacity) return;
 		const box = node.pseudo ? pseudoBox(css, parent) : element.getBoundingClientRect();
 		if (box.height && (box.bottom < home.top - FAR || box.top > home.bottom + FAR)) return;
@@ -505,7 +529,8 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 			...outer,
 			opacity,
 			isLighten: outer.isLighten || node.isLighten,
-			isMoved: outer.isMoved || node.isMoved,
+			// Not the content as a whole: a project page scrolls it with a transform
+			isMoved: outer.isMoved || (node.isMoved && node !== tree),
 		};
 		const edges = toEdges(box, scope.isMoved);
 		if (node.isTurned && element.offsetParent) {
@@ -518,6 +543,13 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 				.multiply(new DOMMatrix(css.transform))
 				.translate(-width, -height);
 		}
+		const cut = node.isCut && toInset(css.clipPath, edges[2] - edges[0], edges[3] - edges[1]);
+		if (cut) {
+			scope.round = [edges[0] + cut.left, edges[1] + cut.top, edges[2] - cut.right, edges[3] - cut.bottom];
+			scope.roundRadius = cut.radius;
+			scope.clip = overlap(scope.clip, scope.round);
+			if (isEmpty(scope.clip)) return;
+		}
 		if (node.hasBox) paintBox(node, edges, scope);
 		if (node.clips) {
 			const inner: Edges = [
@@ -529,7 +561,7 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 			scope.clip = overlap(scope.clip, inner);
 			if (isEmpty(scope.clip)) return;
 			const radius = toRadius(css.borderTopLeftRadius, edges[2] - edges[0], edges[3] - edges[1]);
-			if (radius) {
+			if (radius && !cut) {
 				scope.round = inner;
 				scope.roundRadius = Math.max(0, radius - border[0]);
 			}
@@ -582,12 +614,14 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 	// SECTION • Frame loop
 	const layerData = new Float32Array(LAYER_FLOATS);
 	let drawnItems = 0;
-	let isLive = false;
+	let isPaused = false;
+	// A project's own page stays as it is while the side panel is open over it
+	const stopWatchingPause = observeScenePause(canvas, paused => {
+		isPaused = paused;
+	});
 
 	const update = () => {
-		if (signal.aborted) return;
-		const settings = getBulge();
-		stepBulge(settings);
+		if (signal.aborted || isPaused) return;
 		const frame = canvas.getBoundingClientRect();
 		if (!frame.width || !ratio) return;
 		if (isOutdated) readPanel();
@@ -597,6 +631,8 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		const { width } = box;
 		home = new DOMRect(frame.right - width, frame.top, width, frame.height);
 		page = root.getBoundingClientRect();
+		const settings = getBulge();
+		stepBulge(page.top - frame.top, settings);
 		const dome: Dome = {
 			// The left edge bows out over the page. On a screen the panel fills it stays put, or the bulge
 			// would push content off the side.
@@ -605,11 +641,15 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 			peakX: settings.bulgeX / 100,
 			peakY: settings.bulgeY / 100,
 		};
-		moveFloating(home, dome);
+		for (const element of floating) moveFloating(element, home, dome);
 
-		// The panel's own box, cut by the clip-path that wipes it open and closed
+		// The panel's own box, cut by the clip-path that wipes it open and closed, or by its cover's
 		const wiped = panelCss.clipPath.match(/([\d.]+)%\)$/);
-		const left = box.left - home.left + (box.width * Number(wiped?.[1] ?? 0)) / 100;
+		const uncovered = cover?.style.clipPath.match(/ ([\d.]+)px/);
+		const left = Math.max(
+			box.left - home.left + (box.width * Number(wiped?.[1] ?? 0)) / 100,
+			uncovered ? width - Number(uncovered[1]) : -NOWHERE
+		);
 		const clip: Edges = [left, box.top - home.top, box.right - home.left, box.bottom - home.top];
 		const scope: Scope = {
 			opacity: 1,
@@ -640,7 +680,7 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		if (!isLive && !isMissing) {
 			isLive = true;
 			isDirty = true;
-			root.style.opacity = '0';
+			hide(root);
 			panel.style.background = 'transparent';
 		}
 		if (!isLive) return;
@@ -692,9 +732,10 @@ export async function createLayer(canvas: HTMLCanvasElement, panel: HTMLElement,
 		resize.disconnect();
 		sizes.disconnect();
 		changes.disconnect();
-		root.style.opacity = '';
+		stopWatchingPause();
+		for (const element of hidden) element.style.opacity = element.style.background = '';
 		panel.style.background = '';
-		if (floating) floating.style.scale = floating.style.translate = '';
+		for (const element of floating) element.style.scale = element.style.translate = '';
 		for (const node of nodes.values()) forget(node);
 		pictures.destroy();
 		layerBuffer.destroy();

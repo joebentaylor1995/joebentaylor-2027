@@ -7,11 +7,25 @@
 
 .heroClip { display: contents; }
 
+// NOTE • The panel's WebGPU copy (GpuLayer), over the hero so its left edge can bow out across it. On
+// touch layouts it starts where the panel does and then sticks to the screen, taking up no room.
+.stage > [data-gpu-layer] {
+	width: calc(min(67.65%, 97.4rem) * 1.1);
+	height: 100%;
+
+	@include touchLayout {
+		position: sticky;
+		margin-top: -100svh;
+		width: 100%;
+		height: 100svh;
+	}
+}
+
 .hero { position: relative; }
 
 .panel {
 	position: relative;
-	z-index: 2;
+	z-index: 4;
 	background: var(--brand-c4);
 
 	// Rise over the hero's held image (ProjectHero's second row) rather than after it
@@ -69,5 +83,8 @@
 		height: 100%;
 		overflow: clip;
 		will-change: transform;
+
+		// Over its WebGPU copy, for what the browser still draws, once the hero is clear of it
+		&[data-open='true'] { z-index: 4; }
 	}
 }

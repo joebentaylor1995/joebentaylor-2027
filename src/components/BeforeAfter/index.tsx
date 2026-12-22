@@ -119,6 +119,7 @@ const BeforeAfter = ({ before, after, start, sizes }: I.BeforeAfterProps) => {
 					fill
 					sizes={sizes}
 					quality={90}
+					crossOrigin='anonymous'
 					draggable={false}
 					style={focusStyle(before)}
 				/>
@@ -130,6 +131,7 @@ const BeforeAfter = ({ before, after, start, sizes }: I.BeforeAfterProps) => {
 					fill
 					sizes={sizes}
 					quality={90}
+					crossOrigin='anonymous'
 					draggable={false}
 					style={focusStyle(after)}
 				/>

@@ -32,6 +32,13 @@ export const fragment = `
 		return texture2D(atlas, vec2((index + clamp(p.x, .001, .999)) / glyphCount, clamp(p.y, .001, .999))).a * bounds;
 	}
 
+	// Fades the rain in from the top: 5% a tenth of the way down, 35% at a quarter, all of it by half way
+	float fade(float down) {
+		if (down < .1) return down * .5;
+		if (down < .25) return mix(.05, .35, (down - .1) / .15);
+		return mix(.35, 1., min(1., (down - .25) / .25));
+	}
+
 	void main() {
 		// Hover is strongest in the middle and fades towards the left/right edges
 		float centreHover = hover * smoothstep(0., .3, min(uv.x, 1. - uv.x));
@@ -60,7 +67,7 @@ export const fragment = `
 		pulse += centreHover * (.5 + .5 * sin(codeTime * 2.5)) * hoverPulse;
 		float light = (glyph + glow * .75) * rain * intensity * pulse;
 		vec3 colour = mix(vec3(.38, .62, 1.), vec3(.8, .9, 1.), clamp(glow, 0., 1.));
-		float alpha = clamp(light, 0., 1.);
+		float alpha = clamp(light, 0., 1.) * fade(1. - uv.y);
 		gl_FragColor = vec4(colour * alpha, alpha);
 	}
 `;

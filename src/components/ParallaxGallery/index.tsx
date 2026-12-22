@@ -208,6 +208,7 @@ const ParallaxGallery = ({ images, sizes }: I.ParallaxGalleryProps) => {
 							fill
 							sizes={sizes}
 							quality={90}
+							crossOrigin='anonymous'
 							draggable={false}
 							className={s.inner}
 							style={focusStyle(image)}
@@ -226,7 +227,15 @@ const ParallaxGallery = ({ images, sizes }: I.ParallaxGalleryProps) => {
 						aria-label={`Show image ${index + 1} of ${images.length}`}
 						className={s.thumb}
 					>
-						<Image src={image.src} alt='' fill sizes={THUMBNAIL_SIZES} quality={90} draggable={false} />
+						<Image
+							src={image.src}
+							alt=''
+							fill
+							sizes={THUMBNAIL_SIZES}
+							quality={90}
+							crossOrigin='anonymous'
+							draggable={false}
+						/>
 						<span data-slideshow='progress' className={s.progress} aria-hidden='true' />
 					</button>
 				))}

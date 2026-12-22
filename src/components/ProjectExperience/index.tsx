@@ -2,13 +2,14 @@
 
 // Imports
 // ------------
+import GpuLayer from '@parts/GpuLayer';
 import { HERO_PARALLAX_COMPENSATION } from '@parts/ProjectHero/framing';
 import { DESKTOP_HOVER_QUERY, TOUCH_LAYOUT_QUERY } from '@utils/desktopHover';
 import { useAnimation } from '@utils/useAnimation';
 import { gsap } from 'gsap';
 import ScrollTrigger from 'gsap/ScrollTrigger';
 import { useLenis } from 'lenis/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 // Styles + Interfaces
 // ------------
@@ -78,8 +79,16 @@ const changedSetter = (target: Element, property: string, unit?: string) => {
 const ProjectExperience = ({ hero, children }: ProjectExperienceProps) => {
 	// Refs
 	const ref = useRef<HTMLDivElement>(null);
+	const heroClipRef = useRef<HTMLDivElement>(null);
+	const panelRef = useRef<HTMLElement>(null);
 	const returnRef = useRef<HTMLButtonElement>(null);
-	const lenis = useLenis();
+
+	// State
+	// NOTE • The panel's WebGPU copy gets ready on the first scroll, a screen before the panel shows
+	const [isScrolled, setIsScrolled] = useState(false);
+	const lenis = useLenis(({ scroll }) => {
+		if (scroll > 0) setIsScrolled(true);
+	});
 
 	// Handlers
 	// Scrolls back to the top, through Lenis when it's available
@@ -273,7 +282,8 @@ const ProjectExperience = ({ hero, children }: ProjectExperienceProps) => {
 					stopWatchingContent();
 					heroClip.style.removeProperty('clip-path');
 					// Undo every inline style and attribute this block set
-					gsap.set([heroLayer, panel, content, shade], { clearProps: 'transform,opacity' });
+					gsap.set([heroLayer, panel, content], { clearProps: 'transform' });
+					gsap.set(shade, { clearProps: 'opacity' });
 					gsap.set(heroMedia, { clearProps: 'transform,top' });
 					if (label) gsap.set(label, { clearProps: 'transform' });
 					hero?.style.removeProperty('--project-text-opacity');
@@ -294,7 +304,7 @@ const ProjectExperience = ({ hero, children }: ProjectExperienceProps) => {
 	return (
 		<div ref={ref} className={s.jacket} data-project-experience>
 			<div className={s.stage} data-project-stage>
-				<div className={s.heroClip} data-project-hero-clip>
+				<div ref={heroClipRef} className={s.heroClip} data-project-hero-clip>
 					<div className={s.hero} data-project-hero-layer>
 						{hero}
 					</div>
@@ -307,8 +317,11 @@ const ProjectExperience = ({ hero, children }: ProjectExperienceProps) => {
 						onClick={returnToTop}
 					/>
 				</div>
-				<section className={s.panel} aria-label='Project details' data-project-panel>
-					<div data-project-panel-content>{children}</div>
+				<GpuLayer active={isScrolled} panelRef={panelRef} coverRef={heroClipRef} />
+				<section ref={panelRef} className={s.panel} aria-label='Project details' data-project-panel>
+					<div data-project-panel-content data-gpu-root>
+						{children}
+					</div>
 				</section>
 			</div>
 		</div>
