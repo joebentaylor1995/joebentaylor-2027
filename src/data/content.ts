@@ -143,7 +143,7 @@ const toAboutImage = ({ src, alt, hotspot }: RawImage): AboutImage => ({
 // NOTE • Cropped server-side around the hotspot — the WebGL spiral can't use object-position
 const toPoster = ({ src, alt, hotspot }: RawImage): ProfileImage => ({
 	alt: alt ?? '',
-	src: `${src}?w=${POSTER_SIZE.width}&h=${POSTER_SIZE.height}&fit=crop&crop=focalpoint&fp-x=${hotspot?.x ?? CENTRE}&fp-y=${hotspot?.y ?? CENTRE}&fm=jpg&q=85`,
+	src: `${src}?w=${POSTER_SIZE.width}&h=${POSTER_SIZE.height}&fit=crop&crop=focalpoint&fp-x=${hotspot?.x ?? CENTRE}&fp-y=${hotspot?.y ?? CENTRE}&fm=webp&q=85`,
 });
 
 const OPAQUE = 1;

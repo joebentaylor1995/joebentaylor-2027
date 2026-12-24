@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 // Protects the 404 page on desktop: the home action sits above the caption and returns through the logo
 // wave as a client-side navigation, not a full page load.
 test('404 uses the case study action above its caption and returns through the logo wave', async ({ page }) => {
+	test.slow(!!process.env.CI, 'Software WebGL draws the rain slowly, and the wave then waits for the hero');
 	await page.goto('/missing-matrix-scene/');
 	const consent = page.getByRole('button', { name: 'Accept Necessary' });
 	await consent.click();
@@ -19,7 +20,8 @@ test('404 uses the case study action above its caption and returns through the l
 	expect(action && caption && action.y + action.height <= caption.y).toBeTruthy();
 	// timeOrigin changes on a full page load, so an equal value afterwards proves the SPA transition
 	const origin = await page.evaluate(() => performance.timeOrigin);
-	await page.screenshot({ path: 'test-results/matrix-404-desktop.png' });
+	// Only for looking at locally: it takes about 12 frames, and nothing keeps it in CI
+	if (!process.env.CI) await page.screenshot({ path: 'test-results/matrix-404-desktop.png' });
 	await home.click();
 	await page.waitForFunction(() => document.documentElement.dataset.navigationWave === 'running');
 	await expect(page).toHaveURL(/\/$/);

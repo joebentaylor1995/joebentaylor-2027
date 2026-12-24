@@ -2,6 +2,7 @@
 // ------------
 
 import { getSettings, subscribe } from '@parts/ProfileReveal/Settings/store';
+import { announceDrawn } from '@utils/announceDrawn';
 import { canHover } from '@utils/desktopHover';
 import { frameStep } from '@utils/frameClock';
 import { yieldSceneWork } from '@utils/prepareScene';
@@ -209,6 +210,7 @@ export async function createGlobe(element: HTMLElement, signal: AbortSignal) {
 		setStyle(marker, 'x', '--map-x', `${frame.x + location.x * frame.radius}px`);
 		setStyle(marker, 'y', '--map-y', `${frame.y - location.y * frame.radius}px`);
 		setStyle(marker, 'opacity', '--map-opacity', String(Math.max(0, Math.min(1, (location.z - 0.05) / 0.3))));
+		announceDrawn(canvas);
 	}
 
 	// NOTE • Why: pointer moves can arrive more than once a frame, and each drew the whole globe.

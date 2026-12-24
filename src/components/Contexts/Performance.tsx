@@ -11,14 +11,24 @@ export const PerformanceContext = createContext({
 	devicePixelRatio: 1,
 });
 
+// Helpers
+// ------------
+const readPerformanceState = () =>
+	typeof window === 'undefined'
+		? { isReducedMotion: false, devicePixelRatio: 1 }
+		: {
+				isReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+				devicePixelRatio: window.devicePixelRatio || 1,
+			};
+
 // Component
 // ------------
 export const PerformanceProvider = ({ children }: { children: React.ReactNode }) => {
 	// State
-	const [performanceState, setPerformanceState] = useState({
-		isReducedMotion: false,
-		devicePixelRatio: 1,
-	});
+	// NOTE • Read on the browser's first render rather than in an effect: SmoothScroll leaves Lenis out for
+	// reduced motion, and learning of it later made React throw the whole page away and build it again.
+	// The server can't know it, so nothing that reads this may render different HTML from it.
+	const [performanceState, setPerformanceState] = useState(readPerformanceState);
 
 	// Refs
 	// Track if component is mounted to prevent state updates after unmount
@@ -38,10 +48,7 @@ export const PerformanceProvider = ({ children }: { children: React.ReactNode })
 		const updatePerformanceState = () => {
 			if (!isMountedRef.current) return;
 
-			setPerformanceState({
-				isReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-				devicePixelRatio: window.devicePixelRatio || 1,
-			});
+			setPerformanceState(readPerformanceState());
 		};
 
 		// Initial state update

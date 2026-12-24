@@ -61,7 +61,7 @@ const canDecodeOffThread = () =>
 
 // Decodes in the shared worker. Resolves null when the worker couldn't fetch or decode the
 // image, and rejects when there is no worker (CSP, failed start) so the caller can decode here.
-function decodeInWorker(source: string | Blob, options: ImageBitmapOptions, request?: DecodeFetch) {
+function decodeInWorker(source: string | Blob, options: ImageBitmapOptions, request?: DecodeFetch, shortest?: number) {
 	if (decoder === undefined) {
 		try {
 			decoder = new Worker(new URL('./textureImage.worker.ts', import.meta.url));
@@ -85,7 +85,7 @@ function decodeInWorker(source: string | Blob, options: ImageBitmapOptions, requ
 	return new Promise<ImageBitmap | null>((resolve, reject) => {
 		const id = ++nextRequest;
 		requests.set(id, { resolve, reject });
-		worker.postMessage({ id, source, options, request });
+		worker.postMessage({ id, source, options, request, shortest });
 	});
 }
 
@@ -152,6 +152,23 @@ export async function decodeTextureImage(source: HTMLImageElement | string, flip
 	const options: ImageBitmapOptions = { ...BITMAP_OPTIONS, imageOrientation: flipY ? 'flipY' : 'from-image' };
 	const bitmap = await decodeInWorker(url, options, request).catch(() => decodeHere(url, options, request));
 	return bitmap ?? decodedElement(image, url);
+}
+
+// NOTE • Why: a photo as a bitmap whose shortest side is at most `shortest` px, decoded in the worker in
+// every engine. Safari decodes an <img> on the main thread when its pixels are first read, all of it
+// however small it is needed: a 190ms frame for a 4K photo. The bitmap's alpha is premultiplied, so
+// this is no use to a texture that needs it straight (see canDecodeOffThread).
+export async function decodePhoto(image: HTMLImageElement, shortest: number) {
+	const url = new URL(image.currentSrc || image.src, document.baseURI).href;
+	const request = textureFetch(url, image);
+	const decode = (from: DecodeFetch) => decodeInWorker(url, {}, from, shortest).catch(() => null);
+	// A private window may have no HTTP cache to read the <img>'s file from: fetching it again beats the
+	// slow frame. Failing that, Safari's WebGPU takes a bitmap but not an <img>.
+	return (
+		(await decode(request)) ??
+		(await decode({ ...request, cache: 'force-cache', accepts: request.accepts.slice(0, 1) })) ??
+		createImageBitmap(image)
+	);
 }
 
 // Uploads a decoded image to the bound TEXTURE_2D, flipping an <img> fallback the way the

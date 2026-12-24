@@ -2,6 +2,7 @@
 // ------------
 
 import { getSettings, subscribe } from '@parts/ProfileReveal/Settings/store';
+import { announceDrawn } from '@utils/announceDrawn';
 import { frameStep } from '@utils/frameClock';
 import { yieldSceneWork } from '@utils/prepareScene';
 import { gsap } from 'gsap';
@@ -266,6 +267,7 @@ export async function createToolkit(element: HTMLElement, items: readonly Toolki
 			}
 		});
 		renderer?.render(scene, camera);
+		announceDrawn(canvas);
 	}
 
 	// Ticker control: the loop only runs while visible and the physics is awake

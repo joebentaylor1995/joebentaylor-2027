@@ -20,7 +20,7 @@ const Profile = async () => {
 
 	// Render
 	return (
-		<section className={s.jacket}>
+		<section className={s.jacket} data-gpu-root>
 			<Introduction
 				eyebrow={content.introEyebrow}
 				titleLines={content.titleLines}

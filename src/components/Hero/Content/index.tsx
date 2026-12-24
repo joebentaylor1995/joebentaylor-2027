@@ -389,7 +389,7 @@ const Content = ({ heading, description }: I.ContentProps) => {
 			// left until it has (see SCENE_HOLD_LIMIT). The ripple waits with it, so it sets off over
 			// that page's frame, in a scene that can draw it, rather than opening from the dark cover.
 			let stopSceneWait = () => {};
-			if (ripple && !entered.current && !isLoaderPending() && host.dataset.liquidReady !== 'true') {
+			if (ripple && !entered.current && !isLoaderPending() && !host.dataset.liquidReady) {
 				tl.pause(0);
 				const start = () => {
 					stopSceneWait();
@@ -397,7 +397,7 @@ const Content = ({ heading, description }: I.ContentProps) => {
 					if (heldAt === null && rippleTest.hold === null) tl.play();
 				};
 				const observer = new MutationObserver(() => {
-					if (host.dataset.liquidReady === 'true') start();
+					if (host.dataset.liquidReady) start();
 				});
 				observer.observe(host, { attributes: true, attributeFilter: ['data-liquid-ready'] });
 				const deadline = window.setTimeout(start, SCENE_HOLD_LIMIT);

@@ -8,6 +8,9 @@
 // NOTE • Best of three runs — CI runners are noisy, a real regression fails
 // every run. Accessibility warns rather than fails — automated contrast
 // checks flag designs a person would pass.
+// NOTE • CI's machine has no graphics card, so this scores the page such a
+// visitor gets: the HTML hero, without its WebGL layer. To score the WebGL one,
+// run it on a machine that has a graphics card.
 // NOTE • Agentic Browsing needs Lighthouse 13 — package.json `overrides`
 // pins it under @lhci/cli, which still bundles 12.
 module.exports = {

@@ -238,6 +238,8 @@ const addSceneGate = (scene: LoaderScene, tl: LoaderTimeline, revealAt: number, 
 			: (projectHero ?? document.querySelector('[data-scene-cover]')?.parentElement);
 		const readyAttribute = projectsListing ? 'data-ribbon-ready' : 'data-liquid-ready';
 		const sceneReady = () => hero?.getAttribute(readyAttribute) === 'true';
+		// Set to anything else once the scene has failed: nothing more to wait for
+		const sceneSettled = () => Boolean(hero?.hasAttribute(readyAttribute));
 		const resume = () => {
 			sceneWait.stop();
 			setProjectWave(scene, mobile ? 1 : 0);
@@ -255,16 +257,16 @@ const addSceneGate = (scene: LoaderScene, tl: LoaderTimeline, revealAt: number, 
 			gsap.ticker.add(release);
 			sceneWait.stop = () => gsap.ticker.remove(release);
 		};
-		if (!hero || sceneReady()) {
+		if (!hero || sceneSettled()) {
 			resume();
 			return;
 		}
 		const observer = new MutationObserver(() => {
-			if (sceneReady()) resume();
+			if (sceneSettled()) resume();
 		});
 		observer.observe(hero, { attributes: true, attributeFilter: [readyAttribute] });
 		// Network-bound hero textures can arrive well after the logo lands.
-		// Keep a deadline so unavailable WebGL still falls back to native content.
+		// Keep a deadline so a scene that never answers still falls back to native content.
 		const timeout = window.setTimeout(resume, homepage ? HOMEPAGE_SCENE_DEADLINE_MS : PAGE_SCENE_DEADLINE_MS);
 		sceneWait.stop = () => {
 			observer.disconnect();

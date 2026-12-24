@@ -4,6 +4,7 @@
 // ------------
 import { GlobalContext } from '@parts/Contexts';
 import { PerformanceContext } from '@parts/Contexts/Performance';
+import GpuLayer from '@parts/GpuLayer';
 import { DESKTOP_HOVER_QUERY, touchOnlyEventsTarget } from '@utils/desktopHover';
 import { smoothFrameTime } from '@utils/frameClock';
 import { preloadNearbyMedia, warmImages } from '@utils/preloadNearbyMedia';
@@ -64,6 +65,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 	const panelContentRef = useRef<HTMLDivElement>(null);
 	const profileRef = useRef<HTMLDivElement>(null);
 	const closeRef = useRef<HTMLButtonElement>(null);
+	const previousFocusRef = useRef<Element | null>(null);
 	const jacketRef = useRef<HTMLDivElement>(null);
 	const cursorRef = useRef<HTMLDivElement>(null);
 	const closeCursorRef = useRef<HTMLDivElement>(null);
@@ -406,10 +408,16 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 		};
 	}, [active]);
 
+	// NOTE • Read in the commit that opens the panel: the page behind turns inert in it, and by the time
+	// the effect below runs the browser may have dropped focus from the button that opened the panel
+	useLayoutEffect(() => {
+		if (active) previousFocusRef.current = document.activeElement;
+	}, [active]);
+
 	useEffect(() => {
 		if (!active) return;
 		// Lock page scroll, move focus into the panel and trap Tab inside it; all undone on close
-		const previousFocus = document.activeElement;
+		const previousFocus = previousFocusRef.current;
 		const page = document.getElementById('page');
 		const overflow = page?.style.overflow;
 		const lenis = lenisRef.current?.lenis;
@@ -467,6 +475,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 	return (
 		<div ref={jacketRef} className={s.jacket} data-state={isOpen ? 'open' : active ? 'closing' : 'closed'}>
 			{Settings && <Settings />}
+			<GpuLayer key={shown} active={isProject ? active : profilePresent || keptPresent} panelRef={panelRef} />
 			<div
 				ref={panelRef}
 				id='profile-panel'
@@ -485,6 +494,7 @@ const ProfileReveal = ({ children, profile, project }: I.ProfileRevealProps) => 
 							className={s.closeButton}
 							aria-label={isProject ? 'Close project' : 'Close profile'}
 							data-cursor-sticky
+							data-gpu-float
 							onClick={close}
 						>
 							<Image src='/images/reviews/arrow.svg' width={16} height={11} alt='' />

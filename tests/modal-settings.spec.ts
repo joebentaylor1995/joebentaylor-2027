@@ -96,3 +96,30 @@ test('settings remain reachable and collapsible on mobile', async ({ page }) => 
 	await settings.locator('summary').click();
 	await expect(settings.locator('#modal-keycapX')).not.toBeVisible();
 });
+
+// Protects trying out bulges: a slider shows your own bulge, and “Default bulge” brings the original back
+// without losing it.
+test('the default bulge can be switched back on without losing an experiment', async ({ page }) => {
+	await page.goto('/?modalSettings');
+	await waitForLoader(page);
+	const settings = page.getByRole('complementary', { name: 'Modal settings' });
+	const defaultBulge = settings.getByLabel('Default bulge', { exact: true });
+	const biggest = settings.locator('#modal-bulgeMax');
+	await expect(defaultBulge).toBeChecked();
+	await expect(biggest).toHaveValue('0.25');
+
+	// On a slow machine Profile can still be settling after the loader, and an edit can be lost: make it until it holds
+	await expect(async () => {
+		await biggest.fill('0.4');
+		await expect(defaultBulge).not.toBeChecked({ timeout: 500 });
+	}).toPass({ timeout: LOADER_TIMEOUT });
+
+	await defaultBulge.check();
+	await expect(biggest).toHaveValue('0.4');
+	await defaultBulge.uncheck();
+	await expect(biggest).toHaveValue('0.4');
+
+	await settings.getByRole('button', { name: 'Reset defaults', exact: true }).click();
+	await expect(defaultBulge).toBeChecked();
+	await expect(biggest).toHaveValue('0.25');
+});

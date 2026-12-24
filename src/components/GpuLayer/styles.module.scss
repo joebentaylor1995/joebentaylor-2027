@@ -1,0 +1,24 @@
+// Styles: GpuLayer
+// ------------
+
+// NOTE • Sits behind the panel (which turns see-through) and a tenth wider, so the left edge has room to
+// bow out. 97.1rem is the panel's own width, in ProfileReveal.
+.jacket {
+	position: absolute;
+	z-index: 3;
+	top: 0;
+	right: 0;
+	width: calc(min(100%, 97.1rem) * 1.1);
+	height: 100dvh;
+	pointer-events: none;
+
+	// Trying out bulges (?modalSettings) can take the edge further
+	[data-modal-settings] ~ & {
+		width: 100%;
+	}
+}
+
+.canvas {
+	display: block;
+	margin-left: auto;
+}

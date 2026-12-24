@@ -11,6 +11,7 @@
 
 // Imports
 // ------------
+import { announceDrawn } from '@utils/announceDrawn';
 import { frameStep } from '@utils/frameClock';
 import gsap from 'gsap';
 import * as THREE from 'three';
@@ -194,6 +195,7 @@ export const createModelViewer = async (
 	const render = () => {
 		needsRender = false;
 		renderer.render(scene, camera);
+		announceDrawn(canvas);
 		camera.position.toArray(drawnPose);
 		camera.quaternion.toArray(drawnPose, QUATERNION_OFFSET);
 	};

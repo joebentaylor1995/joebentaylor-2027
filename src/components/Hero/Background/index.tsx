@@ -95,6 +95,7 @@ const Background = ({ className }: I.BackgroundProps) => {
 			const current = ++generation;
 			controllerRef.current?.destroy();
 			controllerRef.current = null;
+			delete host.dataset.liquidReady;
 			setReady(false);
 			if (!motion.matches) {
 				const renderer = await import('./renderer').catch(() => null);
@@ -108,7 +109,11 @@ const Background = ({ className }: I.BackgroundProps) => {
 					liquidEnabled: true,
 					liquidSettings: liquidRef.current,
 					getSettings: () => settingsRef.current,
-					onReady: setReady,
+					onReady: isReady => {
+						setReady(isReady);
+						// The loader and page changes stop waiting, and open onto the HTML portrait
+						if (!isReady) host.dataset.liquidReady = 'failed';
+					},
 				});
 			}
 		};

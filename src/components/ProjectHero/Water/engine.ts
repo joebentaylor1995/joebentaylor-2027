@@ -52,7 +52,7 @@ const QUAD_VERTICES = [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1];
 const MAX_FRAME_SECONDS = 0.025;
 
 // Keep drawing a while after the pointer stops so the ripples can settle
-const STIR_SETTLE_SECONDS = 13;
+const STIR_SETTLE_SECONDS = 9;
 
 // Backing store limits
 const MAX_PIXEL_RATIO = 2;
@@ -73,8 +73,19 @@ const RELEASED_CANVAS_SIZE = 1;
 // Returns destroy(); it also runs itself on context loss or if initialisation fails.
 export function mountProjectWater(canvas: HTMLCanvasElement, photo: HTMLImageElement, host: HTMLElement) {
 	// GL + shared handles
-	const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
-	if (!gl) return () => {};
+	// Without a graphics card the HTML hero stays, as on Home (see Hero/Background/renderer.ts)
+	const gl = canvas.getContext('webgl', {
+		alpha: false,
+		antialias: false,
+		powerPreference: 'low-power',
+		failIfMajorPerformanceCaveat: true,
+	});
+	if (!gl) {
+		host.dataset.liquidReady = 'failed';
+		return () => {
+			delete host.dataset.liquidReady;
+		};
+	}
 	enableParallelCompile(gl);
 	const bindProgram = gl.useProgram.bind(gl);
 	const events = new AbortController();

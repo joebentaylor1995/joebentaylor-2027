@@ -23,25 +23,25 @@ The context provides the following values:
 - Description: The pixel density ratio of the device's screen
 - Use case: Serve appropriate image resolutions based on screen density
 
+Both are known from the browser's first render, which the server can't match. Use them in effects and handlers; rendering different HTML from them breaks hydration.
+
 ## Usage Example
 
 ```jsx
-import { useContext } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { PerformanceContext } from '@parts/Contexts/Performance';
 
 const MyComponent = () => {
-	const { isReducedMotion, devicePixelRatio } = useContext(PerformanceContext);
+	const { isReducedMotion } = useContext(PerformanceContext);
+	const ref = useRef(null);
 
-	// Example: Adjust animation based on user preferences
-	const animationDuration = isReducedMotion ? '0s' : '0.3s';
+	// Example: Skip an animation based on user preferences
+	useEffect(() => {
+		if (isReducedMotion) return;
+		const animation = ref.current.animate({ opacity: [0, 1] }, 300);
+		return () => animation.cancel();
+	}, [isReducedMotion]);
 
-	// Example: Choose appropriate image resolution
-	const imageQuality = devicePixelRatio > 1 ? 'high' : 'normal';
-
-	return (
-		<div style={{ transition: `all ${animationDuration}` }}>
-			{/* Component content */}
-		</div>
-	);
+	return <div ref={ref}>{/* Component content */}</div>;
 };
 ```

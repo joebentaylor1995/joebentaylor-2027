@@ -4,6 +4,7 @@
 // ------------
 import { ProfilePresenceContext } from '@parts/ProfileReveal/context';
 import { getSettings, subscribe } from '@parts/ProfileReveal/Settings/store';
+import { announceDrawn } from '@utils/announceDrawn';
 import { canHover } from '@utils/desktopHover';
 import { warmScene, whenPanelOpens } from '@utils/prepareScene';
 import { gsap } from 'gsap';
@@ -121,6 +122,7 @@ const Keycap = () => {
 			drawn = frame;
 			context.drawImage(frames[frame], 0, 0, canvas.width, canvas.height);
 			button.dataset.frame = String(frame);
+			announceDrawn(canvas);
 		};
 		// A restored 2D context comes back blank: the next update repaints, as every update did
 		const restored = () => {

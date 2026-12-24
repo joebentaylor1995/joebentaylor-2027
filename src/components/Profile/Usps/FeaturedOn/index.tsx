@@ -141,6 +141,8 @@ const FeaturedOn = ({ video: fallback, sources }: { video: string; sources?: Vid
 				<video
 					key={index}
 					data-featured-video
+					// Lets GpuLayer read its frames: the file comes from the CMS's domain
+					crossOrigin='anonymous'
 					muted
 					playsInline
 					preload='none'

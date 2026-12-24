@@ -1,6 +1,7 @@
 // Imports
 // ------------
 import { mq } from '@tackl';
+import { announceDrawn } from '@utils/announceDrawn';
 import { frameStep } from '@utils/frameClock';
 import { observeScenePause } from '@utils/observeScenePause';
 import { splitStega } from '@utils/stega';
@@ -176,6 +177,7 @@ export function createMatrixFooter(
 			const hoverValue = hover.toFixed(3);
 			if (canvas.dataset.hover !== hoverValue) canvas.dataset.hover = hoverValue;
 			gl.drawArrays(gl.TRIANGLES, 0, 3);
+			announceDrawn(canvas);
 		};
 
 		// Backing store follows the CSS size, up to a capped pixel ratio
