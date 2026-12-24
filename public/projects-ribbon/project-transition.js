@@ -487,6 +487,9 @@ class ProjectTransition {
 					bend: gridView.bend,
 				},
 			};
+		} else if (hit?.rect) {
+			// A liquid option (liquid/engine.js) answers with a flat tile
+			source = { grid: { ...hit.rect, bend: 0 } };
 		} else {
 			const band = hit?.band || 0;
 			const offset = band ? ribbonBandScroll(ribbonBandShift(band)) : mod(position, count);

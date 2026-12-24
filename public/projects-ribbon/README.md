@@ -60,3 +60,33 @@ shuffled block (rebuilt each time the grid opens) wrapped across the grid. No
 project repeats within a screen-sized window — the largest box the catalogue
 allows (30 projects → 5×5). The ribbon line keeps the featured order only for
 the run the ribbon was showing, so the ribbon ↔ grid transition lines up.
+
+## Ribbon options (experiment)
+
+`/projects/?ribbon=1` to `?ribbon=100` swaps the featured ribbon for one of a
+hundred alternatives: 1 to 10 are liquid glass and water, 11 to 14 bend light
+without water, 15 and 16 use the site's code rain, 17 to 20 are other ideas, and
+21 to 40 are the wild ones. The rest all keep today's curved band: 41 to 50
+improve it, 51 to 55 mix Code band, Echo and Polished floor, 56 to 67 put glass
+down the left and right of the browser, 68 to 74 use code, 75 to 88 add depth or
+reflections, and 89 to 100 reshape, light or print it.
+The pane at the top right picks one (or `[` and `]`; `h` hides it) and tunes it.
+Ripples from the pointer are off until "Pointer ripples" is turned up. Changes
+are kept per option in the browser; "Reset to default" undoes them and
+"Copy settings" puts the values on the clipboard.
+
+- `liquid/engine.js`: what the options share.
+- `liquid/options.js`, `liquid/more-options.js`, `liquid/wild-options.js`: one
+  fragment shader each for 1 to 40.
+- `liquid/band-options.js`: 41 to 50, and `LIQUID_BAND`, which traces each pixel
+  back to the live band. It reads the live geometry through `featuredView()`, so
+  clicking and the opening transition need nothing extra.
+- `liquid/band-mixes.js` (51 to 55, 68 to 74), `liquid/band-sides.js` (56 to 67),
+  `liquid/band-rooms.js` (75 to 88), `liquid/band-forms.js` (89 to 100): shader
+  and dials together, on the same kit. One that shows a project somewhere the
+  live band would not says so through `hit`.
+- `liquid/settings.js`: the list of options, their dials and defaults, and the
+  pane.
+
+`app.js` loads these only when the address has `ribbon`, so the normal page is
+unaffected. Once one is chosen, delete the rest along with the pane.

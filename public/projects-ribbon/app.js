@@ -188,7 +188,7 @@ const mobileReferenceAspect = 576 / 991;
 function featuredView() {
 	const view = introduction.active ? { ...state } : velocityShape.view({ ...state, rotation: mouseTilt.rotation });
 	if (mobile) view.scale *= innerWidth / innerHeight / mobileReferenceAspect;
-	return view;
+	return liquid?.view(view) ?? view;
 }
 
 // Restore saved settings; only finite numbers under known keys are accepted.
@@ -820,7 +820,7 @@ canvas.addEventListener('blur', () => {
 // NOTE • Runs every ribbon frame (updateUI), so the cursor and label are only written when they change.
 function refreshFeaturedTooltip() {
 	const point = tooltipInput === 'keyboard' ? { x: innerWidth / 2, y: innerHeight / 2 } : tooltipPoint;
-	const project = ready && point && !drag && !returningToFeatured() ? pickFeatured(point.x, point.y) : null;
+	const project = ready && point && !drag && !returningToFeatured() ? pickFeatured(point.x, point.y, false) : null;
 	setChangedStyle(canvas, 'cursor', drag ? 'grabbing' : isProjectClickable(project) ? 'pointer' : 'grab');
 	showProjectTooltip(project, point);
 	if (!project)
@@ -833,7 +833,9 @@ function refreshFeaturedTooltip() {
 // 3. Intersect the pointer ray with the cylinder (a quadratic in `t`; `A` is its leading coefficient).
 // 4. `pitch` is the angle of one slide. Past the strip's half height only a stacked band can be hit.
 // 5. The hit angle divided by `pitch` gives a slide; `shift` picks the same image as drawFeaturedRibbons.
-function pickFeatured(clientX, clientY) {
+function pickFeatured(clientX, clientY, exact = true) {
+	const seen = liquid?.option?.tile ? liquid.pick(clientX, clientY, exact) : 'live';
+	if (seen !== 'live') return seen;
 	const shaped = featuredView();
 	const x = ((((((clientX / innerWidth) * 2 - 1) * innerWidth) / innerHeight) * RIBBON_FOCAL) / shaped.scale) * 100,
 		y = (((1 - (clientY / innerHeight) * 2) * RIBBON_FOCAL) / shaped.scale) * 100,
@@ -996,6 +998,24 @@ const idleMotion = new IdleMotion(requestRender);
 for (const event of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown'])
 	window.addEventListener(event, () => idleMotion.activity(), { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => idleMotion.reset());
+
+// EXPERIMENT • A hundred alternatives to the ribbon, tried at /projects/?ribbon=1 to 100 (see liquid/engine.js). Null, and
+// nothing loaded, unless the address asks for one.
+let liquid = null;
+async function loadLiquid() {
+	const option = new URL(routeLocation.href).searchParams.get('ribbon');
+	if (option === null) return;
+	for (const file of ['engine', 'options', 'more-options', 'wild-options', 'band-options', 'band-mixes', 'band-sides', 'band-rooms', 'band-forms', 'settings'])
+		await new Promise((resolve, reject) => {
+			const script = document.createElement('script');
+			script.src = `liquid/${file}.js`;
+			script.onload = resolve;
+			script.onerror = () => reject(Error('The ribbon options could not load.'));
+			document.head.append(script);
+		});
+	liquid = new LiquidRibbon(gl);
+	liquid.select(Number(option));
+}
 
 // GL objects created by `setup()`.
 let program,
@@ -1257,6 +1277,10 @@ function drawFeaturedRibbons() {
 	gl.uniform1f(uniforms.Reverse, 0);
 	gl.uniform1f(uniforms.Offset, mod(position, count));
 	const handoff = gridView ? gridView.ribbonHandoff() : 1;
+	if (liquid?.active) {
+		if (handoff > 0) liquid.draw(handoff);
+		return;
+	}
 	if (handoff > 0) {
 		// Crossfade coverage, not image brightness: an opaque dimmed ribbon
 		// leaves a black silhouette behind the morphing project tiles.
@@ -1536,6 +1560,7 @@ function beginQueuedTransition(shaped) {
 }
 function ribbonStillMoving(idle, introMoving, gridMoving) {
 	return (
+		(liquid?.active && !reduced && gridView?.mix !== 1) ||
 		idle.moving ||
 		introMoving ||
 		gridMoving ||
@@ -1982,6 +2007,7 @@ async function applyRibbonCatalog() {
 		gridView.finishCompile();
 		[featuredProjects, allProjects] = await catalog;
 		allProjects = allProjects.map((project, index) => ({ ...project, index }));
+		await loadLiquid();
 		await applyRibbonCatalog();
 		// Internal navigation already has its page wave: only cascade the slides afterwards.
 		if (new URL(location.href).searchParams.get('entrance') === 'cascade') {
