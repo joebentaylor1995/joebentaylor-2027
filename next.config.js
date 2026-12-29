@@ -137,6 +137,9 @@ const hashedAssetHeaders = [{ key: 'Cache-Control', value: `public, max-age=${ON
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+	// The 404 game's high scores (src/data/highScores/store.ts). Netlify's storage is shared by every deploy of
+	// the site, so only the live one writes to the real boards
+	env: { FETCH_SCORES_STORE: process.env.CONTEXT === 'production' ? 'fetch-scores' : 'fetch-scores-preview' },
 	// Lets other devices on the local network load the dev server, which only trusts localhost by default
 	allowedDevOrigins: ['192.168.*.*'],
 	// Sass — styles are SCSS CSS Modules (styles.module.scss) plus the global

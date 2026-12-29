@@ -49,6 +49,7 @@ import { Boss, loadHand, FROM, TO } from './boss.js';
 import { Weather, KINDS } from './weather.js';
 import { Replay, Film } from './replay.js';
 import * as Bd from './board.js';
+import * as Sc from './scores.js';
 import * as Ga from './garage.js';
 import { loadArlo, buildArlo, buildRunner, wear } from './arlo.js';
 import { Balls, Bark, balls, placeBalls } from './balls.js';
@@ -152,6 +153,7 @@ const sheet = (b, id) => {
 sheet('tKeys', 'sKeys');
 sheet('tAbout', 'sAbout');
 sheet('tDay', 'sDay');
+sheet('tTop', 'sTop');
 sheet('tGar', 'sGar');
 sheet('tSnd', 'sSnd');
 const goText = t => {
@@ -1500,9 +1502,11 @@ const records = () => {
 		$('hordeT').textContent = w ? `Your best is ${w} wave${w > 1 ? 's' : ''}` : 'You, Arlo and waves of agents';
 	}
 	best = G.day ? Bd.mine(G.day) : get(TK) || null;
-	$('bestT').textContent = best ? clockOf(best) : 'None';
+	$('tTop').classList.toggle('new', !best && !top);
+	$('bestT').textContent = best ? clockOf(best) : '';
+	$('bestT').parentNode.hidden = !best;
 	$('bestS').textContent = top.toLocaleString('en-GB');
-	$('bestM').replaceChildren(Ga.pip(Ga.medal()));
+	$('bestM').replaceChildren(...(Ga.medal() ? [Ga.pip(Ga.medal())] : []));
 	$('garT').textContent = `${Ga.S.bits.toLocaleString('en-GB')} bits`;
 	const d = Bd.mine(Bd.today());
 	$('dayT').textContent = d ? clockOf(d) : 'New road today';
@@ -1834,7 +1838,10 @@ function go_(from) {
 	G.state = 'ready';
 	G.go = G.go0 = calm ? 2.4 : 3.9;
 	if (k) resume(k);
-	else G.save = null;
+	else {
+		G.save = null;
+		Sc.begin(G.day || 'run');
+	}
 	$('over').hidden = true;
 	$('title').querySelector('h1').textContent = 'Fetch';
 	$('title').classList.add('off');
@@ -2080,6 +2087,7 @@ async function enter() {
 		pulse.n = 0;
 		horde.reset();
 		horde.start(P);
+		Sc.begin('horde');
 		car.door.set(0, true);
 		slotOf();
 		G.run = 0;
@@ -2555,6 +2563,7 @@ function overrun() {
 			? `Your best is ${get('fetch-horde')} wave${get('fetch-horde') > 1 ? 's' : ''}.`
 			: 'Every wave you clear repairs the car.';
 	$('end').classList.remove('day', 'won');
+	Sc.offer('horde', G.score, G.run);
 	$('hud').classList.add('off');
 	setTimeout(() => $('end').classList.remove('off'), TEST ? 0 : 250);
 }
@@ -2627,7 +2636,11 @@ $('tGar').addEventListener('click', () =>
 		records();
 	})
 );
-$('tDay').addEventListener('click', () => ranks($('dayL'), Bd.today()));
+// today's road: how everyone did, or your own last few days when the board is out of reach
+$('tDay').addEventListener('click', async () => {
+	if (!(await Sc.board($('dayL'), Bd.today(), 5))) ranks($('dayL'), Bd.today());
+});
+Sc.setup(clockOf, Bd.today);
 $('dayGo').onclick = () => start(Bd.today());
 $('share').onclick = async () => {
 	const t = Bd.mine(G.day),
@@ -2678,6 +2691,7 @@ function finish(win, why) {
 	$('end').classList.toggle('day', !!G.day);
 	if (G.day) ranks($('dayE'), G.day);
 	tallyUp(win);
+	Sc.offer(G.day || 'run', !G.day ? G.score : win ? Math.round(G.run * 100) : 0, G.run);
 	$('watch').hidden = rep.n < 130;
 	$('eb').textContent = newC.length
 		? `New collar for Arlo: ${newC[newC.length - 1].name.toLowerCase()}. It is in the garage.`
