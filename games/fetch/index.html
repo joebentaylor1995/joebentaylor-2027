@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fetch</title>
+<meta name="description" content="Fetch, the driving game behind the 404 on joebentaylor.co.uk.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preload" href="fonts/neue-book.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sequel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="load" aria-label="404">
+  <canvas id="rain" aria-hidden="true"></canvas>
+  <div class="in"><h1>404</h1><p>Simulation not found.</p><p>Break the simulation?</p><button id="play">Play</button><a id="back" href="/">Back to home</a></div>
+  <div class="out" role="status"><p id="tip"></p><div class="bar"><i id="loadb"></i></div><p class="st"><span id="loadt">Breaking the simulation</span><span id="loadn">0%</span></p><button id="loadr">Try again</button></div>
+</section>
+<a id="leave" href="/">Back to the site</a>
+<script src="src/boot.js"></script>
+<canvas id="view" aria-label="The road ahead"></canvas>
+
+<section class="screen" id="title">
+  <div><h1>Fetch</h1><p class="lede">Everything that gets lost ends up here. Arlo did too. Go and get him.</p></div>
+  <div class="tiles">
+    <button class="go" id="go" disabled><span id="goT">Loading</span></button>
+    <button class="tile day" id="tDay"><b>Daily run</b><span id="dayT">New road today</span></button>
+    <button class="tile day free" id="tRoam"><b>Horde</b><span id="hordeT">You, Arlo and waves of agents</span></button>
+    <button class="tile quit" id="tQuit"><b>Main menu</b><span>Leave this drive</span></button>
+    <button class="tile" id="tGar"><b>Garage</b><span id="garT">0 bits</span></button>
+    <button class="tile" id="tKeys"><b>Controls</b><span>How to drive</span></button>
+    <div class="tile best"><b>Your best <i id="bestM"></i></b><span><em id="bestT">None</em><em id="bestS">0</em></span></div>
+    <div class="low"><button class="tile" id="tSnd"><b>Sound</b><span id="sndT">Volume</span></button><button class="tile" id="tAbout"><b>Credits</b><span>Cars, scans and sound</span></button></div>
+  </div>
+  <div class="sheet" id="sKeys"><div><h3>Controls</h3><dl class="keys" id="how"></dl><button class="shut">Close</button></div></div>
+  <div class="sheet" id="sGar"><div><h3>Garage</h3><div id="gar"></div><button class="shut">Done</button></div></div>
+  <div class="sheet" id="sDay"><div><h3>Daily run</h3><p class="dayp">The same valley laid out another way, with a new road tomorrow. Upgrades are switched off.</p><div class="ranks" id="dayL"></div><div class="dayb"><button class="go" id="dayGo">Drive it</button><button class="shut">Close</button></div></div></div>
+  <div class="sheet" id="sSnd"><div><h3>Sound</h3><div class="vols"><label>Music<input type="range" name="music" min="0" max="100" step="5"><output></output></label><label>Effects<input type="range" name="fx" min="0" max="100" step="5"><output></output></label><label>Voice<input type="range" name="voice" min="0" max="100" step="5"><output></output></label></div><button class="skip" id="skip"><span id="tune"></span><b>Next song</b></button><button class="shut">Done</button></div></div>
+  <div class="sheet" id="sAbout"><div><h3>Credits</h3><p id="credit"></p><button class="shut">Close</button></div></div>
+</section>
+
+<div id="fade"></div><div id="cap" aria-live="polite"></div>
+<div id="hud" class="off">
+  <div id="clock"><span id="t">120 m</span><i id="gapb"></i></div>
+  <div id="note"><span id="nt"></span></div><div id="flash" role="status"></div><div id="hint"><span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Boost</span></div>
+  <div id="slot" class="none"><i id="slotW"></i><div id="slotI"></div><kbd class="chip">E</kbd><div><span id="slotT"></span><div id="slotN"></div></div></div>
+  <div id="score"><span id="pts"></span><span id="mult"></span></div><div id="pop"></div>
+  <div id="boss"><div id="bossb"></div></div>
+  <div id="qte"><svg viewBox="0 0 240 240"><circle class="disc" cx="120" cy="120" r="47"/><circle id="qzone" cx="120" cy="120" r="52"/><circle id="qring" cx="120" cy="120" r="52"/></svg><span id="qkey"></span></div>
+  <canvas id="map" width="200" height="200"></canvas>
+  <div id="pad"><div id="stick"><i id="knob"></i></div><button class="act" id="bBoost">Boost</button><button class="act" id="bDrift">Drift</button><button class="act" id="bBrake">Brake</button><button class="act" id="bPulse" data-n="0" aria-label="Pulse"><b>Pulse</b><span><i></i><i></i></span><span id="bUse"></span><span id="bUseN"></span></button></div>
+  <div id="dial"><svg viewBox="0 0 240 240"><circle class="face" cx="120" cy="120" r="98"/><path class="br" d="M 42.2 197.8 A 110 110 0 1 1 197.8 197.8"/><path class="bo" id="charge" pathLength="100" stroke-dasharray="0 200" d="M 42.2 197.8 A 110 110 0 1 1 197.8 197.8"/><path class="tk" d="M52.1 187.9L63.4 176.6M46.8 175.7L51.6 172.1M40.0 165.4L45.2 162.4M34.6 154.3L40.2 152.0M30.8 142.5L36.6 141.0M24.6 130.7L40.5 129.0M28.0 117.9L34.0 118.1M29.1 105.6L35.1 106.5M31.9 93.5L37.6 95.3M36.2 82.0L41.7 84.4M38.7 68.9L52.3 77.4M49.4 61.0L54.0 64.9M57.9 52.1L62.0 56.5M67.6 44.4L71.0 49.3M78.2 38.0L81.0 43.4M88.3 29.4L93.6 44.5M101.5 29.9L102.7 35.7M113.8 28.2L114.2 34.2M126.2 28.2L125.8 34.2M138.5 29.9L137.3 35.7M151.7 29.4L146.4 44.5M161.8 38.0L159.0 43.4M172.4 44.4L169.0 49.3M182.1 52.1L178.0 56.5M190.6 61.0L186.0 64.9M201.3 68.9L187.7 77.4M203.8 82.0L198.3 84.4M208.1 93.5L202.4 95.3M210.9 105.6L204.9 106.5M212.0 117.9L206.0 118.1M215.4 130.7L199.5 129.0M209.2 142.5L203.4 141.0M205.4 154.3L199.8 152.0M200.0 165.4L194.8 162.4M193.2 175.7L188.4 172.1M187.9 187.9L176.6 176.6"/><path class="rl" d="M 48.6 191.4 A 101 101 0 1 1 191.4 191.4"/><path class="sp" id="spd" pathLength="100" stroke-dasharray="0 200" d="M 48.6 191.4 A 101 101 0 1 1 191.4 191.4"/><text x="71.9" y="168.1">0</text><text x="52.4" y="127.6">50</text><text x="62.4" y="83.8">100</text><text x="97.5" y="55.8">150</text><text x="142.5" y="55.8">200</text><text x="177.6" y="83.8">250</text><text x="187.6" y="127.6">300</text><text x="168.1" y="168.1">350</text></svg><div id="speed"><b id="kph">0</b><span>km/h</span></div><div id="pips" data-n="0" aria-label="Shockwaves"><span class="chip">E</span><i></i><i></i></div><div id="dmg" class="none">Damage <em id="dmgn">0%</em><div><i id="dmgb"></i></div></div></div>
+  <i class="th" id="thL"></i><i class="th" id="thR"></i>
+  <div class="icons">
+    <button id="iBack" aria-label="Look behind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 5 5v1"/></svg></button>
+    <button id="iCam" aria-label="Change camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg></button>
+    <button id="iSnd" aria-label="Sound on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sw" d="M17 9a4 4 0 0 1 0 6"/></svg></button>
+    <button id="iPause" aria-label="Pause"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+</div>
+
+<div id="card" aria-live="polite"><b id="cardn"></b><div class="ld" id="cardl" role="progressbar" aria-label="Loading Horde" aria-valuemin="0" aria-valuemax="100"><div class="bar"><i id="cardb"></i></div><p><span id="cardt">Building the hills</span><span id="cardp">0%</span></p></div></div>
+<h2 id="word" aria-live="polite">Found.</h2>
+<section class="screen off" id="end">
+  <div><h2 id="eh"></h2><p class="lede" id="ep"></p><div id="sum"><b id="final"></b><p id="rec"></p><p id="medal"></p><dl id="tally"></dl><div class="ranks" id="dayE"></div></div></div>
+  <div class="foot"><div class="btns"><button class="go" id="again">Drive again</button><button class="alt" id="over" hidden>From the start</button><button class="alt" id="watch">Watch replay</button><button class="alt" id="share">Copy result</button><button class="alt" id="menu">Menu</button></div><p class="how" id="eb"></p></div>
+</section>
+<div id="reel" class="off"><canvas id="film" width="1280" height="720" aria-label="Replay of your run"></canvas><button id="skipr">Skip</button><div class="bar"><i id="reelp"></i></div><div class="acts"><p id="reelm" aria-live="polite"></p><button class="go" id="save">Save clip</button><button class="alt" id="rewatch">Watch again</button><button class="alt" id="shut">Close</button></div></div>
+
+</body>
+</html>

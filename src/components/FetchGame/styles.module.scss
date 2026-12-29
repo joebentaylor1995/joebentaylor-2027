@@ -1,0 +1,34 @@
+.play {
+	position: relative;
+	right: auto;
+	bottom: auto;
+	color: var(--brand-c4);
+	background: var(--global-white);
+	cursor: pointer;
+}
+
+.play .fill { background: var(--brand-c2); }
+
+.jacket {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	max-width: none;
+	height: 100%;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	background: var(--global-black);
+
+	&::backdrop { background: var(--global-black); }
+}
+
+.frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}

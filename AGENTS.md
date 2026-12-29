@@ -301,6 +301,8 @@ on unmount or when a matchMedia condition stops matching.
 - Changed the globe's source data (`scripts/data/globe`) or its geometry code
   (`Profile/Usps/Map/geometry.ts`, `packing.ts`)? `bun run globe` rebakes the vertex buffers
   the site ships (same hook).
+- Changed the 404 game (`games/fetch`)? `bun run fetch` rebuilds `public/fetch`. It is plain JS with its own
+  conventions, outside the component rules above: read `games/fetch/README.md` first.
 - `bun run test` — Playwright specs (builds and boots the production app; add
   specs to `tests/` as features land).
 - CI also runs Lighthouse 13 (`lighthouserc.js`, desktop) and **fails below Performance 80,

@@ -198,6 +198,7 @@ flowchart TD
     │   ├── config.ts           # siteUrl (drives metadataBase, sitemap, robots)
     │   ├── utils/              # Hooks and helpers
     │   └── types/              # Shared + ambient types (CSS custom props, waffl-grid tag)
+    ├── games/fetch/            # The driving game behind the 404 page (built into public/fetch)
     ├── tests/                  # Playwright specs (smoke, consent, 404 + headers)
     ├── sanity/                 # Studio schemas (Sanity scaffolds; config: sanity.config.ts)
     ├── docs/                   # The full documentation set

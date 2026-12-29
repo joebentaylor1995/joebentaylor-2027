@@ -45,6 +45,7 @@ All scripts are run with **`bun run <script>`**. No change to script bodies; onl
 | `start`       | `bun run start` – run production build    |
 | `styles`      | `bun run styles` – regenerate `src/css/tokens.css` + breakpoint/grid SCSS from the TS tokens (`--check` fails if stale) |
 | `globe`       | `bun run globe` – rebake the profile globe's vertex buffers (`public/data/globe/geometry.v*.bin`) from `scripts/data/globe` (`--check` fails if stale) |
+| `fetch`       | `bun run fetch` – build the 404 game from `games/fetch` into `public/fetch` (runs before `dev` and `build`) |
 | `lint`        | `bun run lint` – Biome (TS/JS/JSON/CSS) + Stylelint (SCSS) |
 | `lint:fix`    | `bun run lint:fix` – lint + fix (both tools) |
 | `format`      | `bun run format` – format code             |
