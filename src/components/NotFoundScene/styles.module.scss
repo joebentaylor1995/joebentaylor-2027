@@ -46,6 +46,13 @@
 	@include bp(l) { bottom: 9vh; }
 }
 
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--gap-s);
+}
+
 .actions .home {
 	position: relative;
 	right: auto;

@@ -22,8 +22,8 @@
 		"url": "https://github.com/12-studio/tackl"
 	},
 	"scripts": {
-		"dev": "bun run styles && bun run globe && next dev --turbopack",
-		"build": "bun run styles && bun run globe && next build",
+		"dev": "bun run styles && bun run globe && bun run fetch && next dev --turbopack",
+		"build": "bun run styles && bun run globe && bun run fetch && next build",
 		"start": "next start",
 		"lint": "biome check . && stylelint \"**/*.scss\"",
 		"lint:fix": "biome check --write . && stylelint \"**/*.scss\" --fix",
@@ -35,6 +35,7 @@
 		"styles": "bun scripts/build-styles.ts",
 		"globe": "bun scripts/build-globe.ts",
 		"portrait": "bun scripts/build-portrait.ts",
+		"fetch": "bun scripts/build-fetch.ts",
 		"storybook": "bun run styles && storybook dev -p 6006",
 		"build-storybook": "bun run styles && storybook build",
 		"commit": "node .gitmessage.js",

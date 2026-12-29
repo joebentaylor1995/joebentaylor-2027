@@ -45,6 +45,22 @@
   [headers.values]
     Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
 
+# The 404 game: every script and asset URL carries a hash, so they never change
+[[headers]]
+  for = "/fetch/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/fetch/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/fetch/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
 
 # Audit the live deploy with the project's pinned Lighthouse version.
 # Desktop and mobile are separate reports; results never block publication.

@@ -16,6 +16,7 @@
 			"!skills",
 			"!public/projects-ribbon",
 			"!public/draco",
+			"!public/fetch",
 			"!src/css/tokens.css"
 		]
 	},
@@ -65,5 +66,12 @@
 				"organizeImports": "on"
 			}
 		}
-	}
+	},
+	"overrides": [
+		{
+			"includes": ["games/**"],
+			"linter": { "enabled": false },
+			"assist": { "enabled": false }
+		}
+	]
 }

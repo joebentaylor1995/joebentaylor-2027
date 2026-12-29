@@ -2,6 +2,7 @@
 
 // Imports
 // ------------
+import FetchGame from '@parts/FetchGame';
 import PageTransition from '@parts/PageTransition';
 import button from '@parts/ProjectOverview/styles.module.scss';
 import { prepareNavigationScene, waitForNavigationScene } from '@utils/navigationScene';
@@ -16,7 +17,8 @@ import s from './styles.module.scss';
 // Component
 // ------------
 // 404 page: falling blue glyph rain drawn by a lazy-loaded WebGL engine. The CSS fallback "404"
-// shows until the engine reports ready, and the pause button only appears once it is running.
+// shows until the engine reports ready, and the pause button only appears once it is running. Play opens the
+// driving game over the top, which rests the rain until the game is closed.
 export default function NotFoundScene({ standalone = false }: NotFoundSceneProps) {
 	// Refs
 	const canvas = useRef<HTMLCanvasElement>(null);
@@ -24,6 +26,7 @@ export default function NotFoundScene({ standalone = false }: NotFoundSceneProps
 	// State
 	const [ready, setReady] = useState(false);
 	const [paused, setPaused] = useState(false);
+	const [playing, setPlaying] = useState(false);
 
 	// Engine handle, set once the dynamic import has mounted the scene
 	const controller = useRef<{ destroy: () => void; pause: (value: boolean) => void } | null>(null);
@@ -49,8 +52,10 @@ export default function NotFoundScene({ standalone = false }: NotFoundSceneProps
 		};
 	}, []);
 
-	// Forward the pause toggle to the engine
-	useEffect(() => controller.current?.pause(paused), [paused]);
+	// Forward the pause toggle and the open game to the engine, and again once it is ready: the game may have
+	// been opened before then
+	// biome-ignore lint/correctness/useExhaustiveDependencies: ready is the moment the engine can take it
+	useEffect(() => controller.current?.pause(paused || playing), [paused, playing, ready]);
 
 	// Derived
 	const label = (
@@ -79,8 +84,13 @@ export default function NotFoundScene({ standalone = false }: NotFoundSceneProps
 					aria-label='404 formed from falling blue digital rain'
 				/>
 				<div className={s.content}>
-					<p data-type='bodyS'>The page you’re looking for doesn’t exist or has moved.</p>
+					<p data-type='bodyS'>
+						Simulation not found.
+						<br />
+						Break the simulation?
+					</p>
 					<div className={s.actions}>
+						<FetchGame onPlayingChange={setPlaying} />
 						{standalone ? (
 							<a href='/' className={`${button.website} ${s.home}`} data-button-050='' data-type='bodyS'>
 								{label}

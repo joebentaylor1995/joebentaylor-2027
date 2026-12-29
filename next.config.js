@@ -114,6 +114,8 @@ const securityHeaders = [
 // file, or add a ?v= to its URL, when a change has to land at once.
 // Left out on purpose: /projects-ribbon (versions its own files with ?v=), /downloads (the
 // résumé must never be stale), /email, and the favicons and manifest.
+// The 404 game (/fetch) is the exception: its scripts carry a hash in their names and its assets are only ever
+// asked for with one (?v=, see scripts/build-fetch.ts), so those can be kept for good. Its index.html can't.
 // NOTE • Netlify serves public/ straight from its CDN, where headers() never runs — the same
 // policy is repeated in netlify.toml. Keep the two in step. On Netlify the rule below is left
 // out: the only requests under these folders that reach Next there are for files that do not
@@ -122,6 +124,7 @@ const isNetlify = Boolean(process.env.NETLIFY);
 const STATIC_ASSET_FOLDERS = ['images', 'videos', 'audio', 'data', 'draco'];
 const ONE_DAY_SECONDS = 86400;
 const ONE_WEEK_SECONDS = 604800;
+const ONE_YEAR_SECONDS = 31536000;
 
 const staticAssetHeaders = [
 	{
@@ -129,6 +132,8 @@ const staticAssetHeaders = [
 		value: `public, max-age=${ONE_DAY_SECONDS}, stale-while-revalidate=${ONE_WEEK_SECONDS}`,
 	},
 ];
+
+const hashedAssetHeaders = [{ key: 'Cache-Control', value: `public, max-age=${ONE_YEAR_SECONDS}, immutable` }];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -311,7 +316,11 @@ const nextConfig = {
 			// NOTE • Not in development, where a replaced file should show on the next reload
 			...(isDev || isNetlify
 				? []
-				: [{ source: `/:folder(${STATIC_ASSET_FOLDERS.join('|')})/:path*`, headers: staticAssetHeaders }]),
+				: [
+						{ source: `/:folder(${STATIC_ASSET_FOLDERS.join('|')})/:path*`, headers: staticAssetHeaders },
+						{ source: '/fetch/:folder(js|assets)/:path*', headers: hashedAssetHeaders },
+						{ source: '/fetch/fonts/:path*', headers: staticAssetHeaders },
+					]),
 		];
 	},
 
