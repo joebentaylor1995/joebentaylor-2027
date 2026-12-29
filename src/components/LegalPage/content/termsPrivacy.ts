@@ -248,7 +248,7 @@ export const termsPrivacy: LegalDocument = {
 						'**Client and financial records:** six years after the end of the financial year they relate to, as tax law requires.',
 						'**Google Analytics data:** 2 months, after which Google deletes it automatically.',
 						'**Server logs:** for Netlify’s standard retention period.',
-						'**High scores:** daily boards for about a week. All-time scores for as long as they’re among the top 200, or until you ask us to remove yours.',
+						'**High scores:** for as long as they’re among the top 200, or until you ask us to remove yours.',
 					],
 				},
 			],

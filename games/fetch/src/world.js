@@ -2087,28 +2087,6 @@ function arch(d) {
 	g.computeBoundingSphere();
 	return g;
 }
-// lay the whole world out again on a different road. Every mesh and every shader is kept; only what stands where changes
-export async function relay(opt, rest) {
-	T.lay(opt);
-	U.mir.value = T.NOW.mirror;
-	bakeMaps();
-	await rest();
-	buildTerrain();
-	await rest();
-	const t = placeTrees();
-	for (const k in TREES) TREES[k].fill(t[k]);
-	await rest();
-	const L = placeRocks();
-	for (const k in ROCKS) ROCKS[k].fill(L[k]);
-	const { rail, posts, ob } = placeFurniture();
-	FURN.rail.fill(rail);
-	FURN.posts.fill(posts);
-	FURN.blocks.fill(ob);
-	obstacles.forEach((o, i) => (o.it = FURN.blocks.items[i]));
-	FURN.arches.forEach((m, i) => swap(m, arch(ARCHES[i])));
-	GATE.set(T.roadX(T.END), T.baseH(T.END) + 24, -T.END);
-	await rest();
-}
 
 // ---------- the front itself ----------
 export function buildFront(k) {

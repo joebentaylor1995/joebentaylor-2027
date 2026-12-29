@@ -48,7 +48,6 @@ import { loadAscii } from './ascii.js';
 import { Boss, loadHand, FROM, TO } from './boss.js';
 import { Weather, KINDS } from './weather.js';
 import { Replay, Film } from './replay.js';
-import * as Bd from './board.js';
 import * as Sc from './scores.js';
 import * as Ga from './garage.js';
 import { loadArlo, buildArlo, buildRunner, wear } from './arlo.js';
@@ -152,7 +151,6 @@ const sheet = (b, id) => {
 };
 sheet('tKeys', 'sKeys');
 sheet('tAbout', 'sAbout');
-sheet('tDay', 'sDay');
 sheet('tTop', 'sTop');
 sheet('tGar', 'sGar');
 sheet('tSnd', 'sSnd');
@@ -1474,12 +1472,6 @@ function hbot() {
 }
 
 // ---------- flow ----------
-// one road. The daily run is the same valley laid out another way, so the road is only laid again when it really changes
-const VALLEY = {};
-const dayRoad = day => {
-	const s = Bd.seedOf(day);
-	return { mirror: T.rand(s * 31 + 7)() < 0.5 ? 1 : -1, seed: s };
-};
 const get = (k, d = 0) => {
 		try {
 			return +localStorage.getItem(k) || d;
@@ -1493,44 +1485,21 @@ const get = (k, d = 0) => {
 		} catch {}
 	},
 	TK = 'fetch-time-4-1';
-let best = null,
-	laid = '{}';
+let best = null;
 G.level = 1;
 const records = () => {
 	{
 		const w = get('fetch-horde');
 		$('hordeT').textContent = w ? `Your best is ${w} wave${w > 1 ? 's' : ''}` : 'You, Arlo and waves of agents';
 	}
-	best = G.day ? Bd.mine(G.day) : get(TK) || null;
+	best = get(TK) || null;
 	$('tTop').classList.toggle('new', !best && !top);
 	$('bestT').textContent = best ? clockOf(best) : '';
 	$('bestT').parentNode.hidden = !best;
 	$('bestS').textContent = top.toLocaleString('en-GB');
 	$('bestM').replaceChildren(...(Ga.medal() ? [Ga.pip(Ga.medal())] : []));
 	$('garT').textContent = `${Ga.S.bits.toLocaleString('en-GB')} bits`;
-	const d = Bd.mine(Bd.today());
-	$('dayT').textContent = d ? clockOf(d) : 'New road today';
 };
-// lay another road, behind a card with its name on it
-async function travel(opt, name) {
-	const key = JSON.stringify(opt);
-	if (key === laid) return;
-	$('cardn').textContent = name;
-	$('card').classList.add('on');
-	await wait_(TEST ? 0 : 420);
-	const rest = () => new Promise(r => setTimeout(r));
-	laid = key;
-	await W.relay(opt, rest);
-	buildPlaces(touch ? 0.6 : 1);
-	await rest();
-	placeCores();
-	placeBalls();
-	placeCells();
-	web.place();
-	tiny.place();
-	gate.position.copy(W.GATE);
-	G.lod = true;
-}
 // the rain lifts. Someone new goes straight to the start line; anyone who has driven before gets the menu
 window.__enter = () => {
 	if (TEST) return;
@@ -1594,7 +1563,7 @@ function reset() {
 	});
 	agents.reset();
 	front.children[0].visible = front.children[1].visible = true;
-	const pk = (G.perk = Ga.perks(G.day));
+	const pk = (G.perk = Ga.perks());
 	P.drain = pk.drain;
 	pulse.reset(G.level, pk.core);
 	her.reset();
@@ -1637,7 +1606,7 @@ function reset() {
 	});
 	C.dmg.value = C.mat.value = C.portal.value = C.eat.value = C.gone.value = 0;
 	boss.reset(G.level);
-	wx.reset(G.level);
+	wx.reset();
 	rep.reset();
 	P.grav = 17;
 	P.grip = P.wet = 1;
@@ -1671,7 +1640,7 @@ function reset() {
 function world(w) {
 	const out = (G.out = w === 'dark' || w === 'roam');
 	if (boss) boss.g.visible = !out;
-	if (wx && out) wx.reset(G.level);
+	if (wx && out) wx.reset();
 	U.flash.value = 0;
 	const dusk = w === 'dusk';
 	G.world = w;
@@ -1724,32 +1693,21 @@ function world(w) {
 	CM.dark.value = 0;
 	U.whole.value = out ? 1 : 0;
 }
-let going = false;
-async function start(day, from) {
+function start(from) {
 	if (going) return;
-	day = typeof day === 'string' ? day : null;
-	going = true;
 	try {
-		try {
-			snd.start();
-			snd.music(G.state === 'title'); /* from the menu the song carries on: the same bar, with the wall gone */
-		} catch (e) {
-			console.error(e);
-		}
-		if (day !== null || G.won || G.state === 'title') G.day = day;
-		G.won = false;
-		G.level = G.day ? 2 : 1;
-		await travel(G.day ? dayRoad(G.day) : VALLEY, G.day ? 'Daily run' : 'The valley');
-		go_(from);
-	} finally {
-		going = false;
-		$('card').classList.remove('on');
+		snd.start();
+		snd.music(G.state === 'title'); /* from the menu the song carries on: the same bar, with the wall gone */
+	} catch (e) {
+		console.error(e);
 	}
+	G.won = false;
+	go_(from);
 }
 // the last arch before she turns up is a checkpoint. Lose after it and you can go straight back to the fight, on the same clock
 const SAVE = 2888;
 function checkpoint() {
-	if (G.day || (__HOOKS__ && window.__nosave)) return;
+	if (__HOOKS__ && window.__nosave) return;
 	G.save = {
 		run: G.run,
 		score: G.score,
@@ -1840,7 +1798,7 @@ function go_(from) {
 	if (k) resume(k);
 	else {
 		G.save = null;
-		Sc.begin(G.day || 'run');
+		Sc.begin('run');
 	}
 	$('over').hidden = true;
 	$('title').querySelector('h1').textContent = 'Fetch';
@@ -1854,7 +1812,7 @@ function go_(from) {
 	if (k) return;
 	if (!calm) snd.wall(0.1);
 	if ((menu || !G.met) && !(__HOOKS__ && window.__noopen)) {
-		G.met = true; /* every time you set off from the menu, whichever road it is */
+		G.met = true; /* every time you set off from the menu, whatever you drove last */
 		stageOpen();
 		snd.wall(0.05); /* still behind the wall. It comes through when the car is let go */
 		document.body.classList.add('intro', 'film');
@@ -1865,33 +1823,26 @@ function go_(from) {
 // her first words, as the clock starts
 const first_ = fresh => {
 	/* straight after the opening, she cannot believe it */ talk(
-		fresh && !G.day
+		fresh
 			? 'came'
-			: G.day
-				? Math.random() < 0.5
-					? 'again2'
-					: 'again'
-				: get('fetch-lost') && Math.random() < 0.6
-					? 'wait'
-					: Math.random() < 0.5 && get('fetch-heard')
-						? 'start'
-						: 'hear',
+			: get('fetch-lost') && Math.random() < 0.6
+				? 'wait'
+				: Math.random() < 0.5 && get('fetch-heard')
+					? 'start'
+					: 'hear',
 		0.15
 	);
 	put('fetch-heard', 1);
 };
 $('go').onclick = () => {
 	if (G.state === 'pause') hold();
-	else {
-		G.day = null;
-		start();
-	}
+	else start();
 };
-$('again').onclick = () => (G.won ? home() : G.roam ? enter() : start(G.day || undefined, !G.won && G.save));
+$('again').onclick = () => (G.won ? home() : G.roam ? enter() : start(!G.won && G.save));
 $('over').onclick = () => {
 	G.save = null;
 	G.won = false;
-	start(G.day || undefined);
+	start();
 };
 $('menu').onclick = home;
 $('iCam').onclick = nextCam;
@@ -1902,12 +1853,11 @@ $('iPause').onclick = () => hold();
 	b.addEventListener('pointerdown', () => (G.back = true));
 	for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => (G.back = false));
 }
-// back to the front page, where today's road or Horde can be picked
+// back to the front page, where Horde can be picked
 function home() {
 	if (G.state !== 'end') return;
 	if (snd.song?.currentTime > 60) snd.next();
 	G.won = false;
-	G.day = null;
 	reset();
 	toTitle();
 }
@@ -2014,6 +1964,7 @@ const say_ = async (p, t) => {
 	if (t) $('cardt').textContent = t;
 	await wait_(TEST ? 0 : 16);
 };
+let going = false;
 async function enter() {
 	if (going) return;
 	going = true;
@@ -2562,7 +2513,7 @@ function overrun() {
 		get('fetch-horde') > w
 			? `Your best is ${get('fetch-horde')} wave${get('fetch-horde') > 1 ? 's' : ''}.`
 			: 'Every wave you clear repairs the car.';
-	$('end').classList.remove('day', 'won');
+	$('end').classList.remove('won');
 	Sc.offer('horde', G.score, G.run);
 	$('hud').classList.add('off');
 	setTimeout(() => $('end').classList.remove('off'), TEST ? 0 : 250);
@@ -2573,7 +2524,6 @@ function quit() {
 	snd.c?.resume();
 	snd.hold(false);
 	G.won = false;
-	G.day = null;
 	reset();
 	toTitle();
 }
@@ -2606,55 +2556,13 @@ function hold(force) {
 		document.activeElement?.blur();
 	}
 }
-// your last few daily runs, drawn as a short table
-function ranks(el, day) {
-	const days = Bd.recent().slice(0, 5),
-		name = d =>
-			d === Bd.today()
-				? 'Today'
-				: new Date(d + 'T12:00').toLocaleDateString('en-GB', {
-						weekday: 'short',
-						day: 'numeric',
-						month: 'short',
-					});
-	el.replaceChildren(
-		...days.map(([d, t]) => {
-			const r = document.createElement('div');
-			r.className = d === day ? 'me' : '';
-			for (const v of [name(d), clockOf(t)]) {
-				const s = document.createElement('span');
-				s.textContent = v;
-				r.append(s);
-			}
-			return r;
-		})
-	);
-}
 $('tGar').addEventListener('click', () =>
 	Ga.draw($('gar'), clockOf, () => {
 		dress(car, Ga.wrapNow());
 		records();
 	})
 );
-// today's road: how everyone did, or your own last few days when the board is out of reach
-$('tDay').addEventListener('click', async () => {
-	if (!(await Sc.board($('dayL'), Bd.today(), 5))) ranks($('dayL'), Bd.today());
-});
-Sc.setup(clockOf, Bd.today);
-$('dayGo').onclick = () => start(Bd.today());
-$('share').onclick = async () => {
-	const t = Bd.mine(G.day),
-		b = $('share');
-	if (!t) return;
-	const text = `Fetch, ${new Date(G.day + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}: I escaped in ${clockOf(t)}. Same road for everyone today.`;
-	try {
-		await navigator.clipboard.writeText(text);
-		b.textContent = 'Copied';
-	} catch {
-		b.textContent = 'Could not copy';
-	}
-	setTimeout(() => (b.textContent = 'Copy result'), 1800);
-};
+Sc.setup();
 function finish(win, why) {
 	const newC = G.fetch && !(__HOOKS__ && window.__bot) ? Ga.fetched(G.fetch) : [];
 	G.fetch = 0;
@@ -2664,17 +2572,13 @@ function finish(win, why) {
 	earn();
 	let rec = false;
 	if (win && !(__HOOKS__ && window.__bot)) {
-		if (G.day) {
-			rec = Bd.finish(G.day, G.run);
-		} else {
-			best = get(TK) || null;
-			if (!best || G.run < best) {
-				rec = true;
-				put(TK, G.run.toFixed(2));
-			}
+		best = get(TK) || null;
+		if (!best || G.run < best) {
+			rec = true;
+			put(TK, G.run.toFixed(2));
 		}
 	}
-	best = G.day ? Bd.mine(G.day) : get(TK) || null;
+	best = get(TK) || null;
 	const m = tail(P.d),
 		k = agents.kills,
 		ag = k ? ` ${k} agent${k > 1 ? 's' : ''} deleted.` : '';
@@ -2687,21 +2591,17 @@ function finish(win, why) {
 	$('over').hidden = !saved && !win;
 	$('over').textContent = win ? 'Drive again' : 'From the start';
 	$('menu').hidden = win;
-	$('again').textContent = win ? 'Main menu' : G.day ? 'Try again' : saved ? 'Retry the fight' : 'Drive again';
-	$('end').classList.toggle('day', !!G.day);
-	if (G.day) ranks($('dayE'), G.day);
+	$('again').textContent = win ? 'Main menu' : saved ? 'Retry the fight' : 'Drive again';
 	tallyUp(win);
-	Sc.offer(G.day || 'run', !G.day ? G.score : win ? Math.round(G.run * 100) : 0, G.run);
+	Sc.offer('run', G.score, G.run);
 	$('watch').hidden = rep.n < 130;
 	$('eb').textContent = newC.length
 		? `New collar for Arlo: ${newC[newC.length - 1].name.toLowerCase()}. It is in the garage.`
-		: G.day
-			? 'A new road every day.'
-			: win
-				? ''
-				: best
-					? `Fastest escape: ${clockOf(best)}.`
-					: 'Every agent you delete repairs you.';
+		: win
+			? ''
+			: best
+				? `Fastest escape: ${clockOf(best)}.`
+				: 'Every agent you delete repairs you.';
 	$('hud').classList.add('off');
 	$('cap').classList.remove('on');
 	document.body.classList.remove('film');
@@ -3422,17 +3322,17 @@ function tallyUp(win) {
 		const e = $('medal');
 		e.replaceChildren();
 		if (!(__HOOKS__ && window.__bot) || TEST) {
-			const m = win && !G.day ? Math.min(G.save?.used ? 2 : 3, Ga.medalFor(G.run)) : 0,
+			const m = win ? Math.min(G.save?.used ? 2 : 3, Ga.medalFor(G.run)) : 0,
 				b = Ga.bank(G.score, m),
 				have = Ga.medal(),
 				t = document.createElement('span');
-			if (win && !G.day) {
+			if (win) {
 				e.append(Ga.pip(m));
 				const s = document.createElement('b');
 				s.textContent = b.fresh ? `New ${Ga.NAMES[m].toLowerCase()} medal` : `${Ga.NAMES[m]} medal`;
 				e.append(s);
 			}
-			t.textContent = `${b.got.toLocaleString('en-GB')} bits earned${win && !G.day && have < 3 ? `. ${Ga.NAMES[have + 1]} is under ${clockOf(Ga.TIMES[have - 1])}${G.save?.used && m === 2 ? ' without a retry' : ''}` : ''}.`;
+			t.textContent = `${b.got.toLocaleString('en-GB')} bits earned${win && have < 3 ? `. ${Ga.NAMES[have + 1]} is under ${clockOf(Ga.TIMES[have - 1])}${G.save?.used && m === 2 ? ' without a retry' : ''}` : ''}.`;
 			e.append(t);
 		}
 	}
@@ -6220,7 +6120,7 @@ function back() {
 	const w = k.G.world;
 	boss.reset(k.G.level);
 	her.reset();
-	wx.reset(k.G.level);
+	wx.reset();
 	U.eat.value.copy(k.eat);
 	fx.clear();
 	world(w);
@@ -6304,8 +6204,6 @@ if (__HOOKS__)
 		},
 		start: () => go_(),
 		begin: start,
-		travel,
-		dayRoad,
 		home,
 		frameX: frame,
 		keys_: (k, v) => {

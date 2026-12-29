@@ -5,14 +5,15 @@
 // an empty file whose NAME holds everything (board, value, player, name), so two players posting at once
 // can't overwrite each other, and listing a board's file names is the whole read.
 //
-//   run/09849360.3f9a1c0b7d2e.JOE     points are stored as "how far below the maximum", so best sorts first
-//   2026-12-29/00009120.3f9a….JOE     a daily run's time, in hundredths of a second
+//   run/09849360.3f9a1c0b7d2e.JOE
+//
+// Points are stored as "how far below the maximum", so the best sorts first.
 
 // Imports
 // ------------
 import { createHash, randomBytes } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { isBetter, isDay, MAX_VALUE, type Row } from './rules';
+import { MAX_VALUE, type Row } from './rules';
 import { isExpired } from './ticket';
 
 // Constants
@@ -26,8 +27,6 @@ const TICKETS = 'tickets/';
 // How many players each board keeps, and how many the game is sent
 const KEPT_ROWS = 200;
 const SHOWN_ROWS = 10;
-const KEPT_DAYS = 7;
-const DAY_MS = 86_400_000;
 
 const VALUE_DIGITS = 8;
 const PLAYER_ID_LENGTH = 12;
@@ -51,17 +50,14 @@ const request: typeof fetch = (input, init) =>
 
 const open = () => getStore({ name: STORE_NAME, consistency: 'strong', fetch: request });
 
-const toKey = (board: string, { id, name, value }: Row) => {
-	const order = isDay(board) ? value : MAX_VALUE - value;
-	return `${board}/${String(order).padStart(VALUE_DIGITS, '0')}.${id}.${name.replaceAll(' ', '_')}`;
-};
+const toKey = (board: string, { id, name, value }: Row) =>
+	`${board}/${String(MAX_VALUE - value).padStart(VALUE_DIGITS, '0')}.${id}.${name.replaceAll(' ', '_')}`;
 
 // A file that isn't a score (the local stand-in lists its half-written ones) is left out
 const fromKey = (board: string, key: string): StoredRow[] => {
 	const [, order, id, name] = ROW_PATTERN.exec(key.slice(board.length + 1)) ?? [];
 	if (!name) return [];
-	const value = isDay(board) ? Number(order) : MAX_VALUE - Number(order);
-	return [{ key, id, name: name.replaceAll('_', ' '), value }];
+	return [{ key, id, name: name.replaceAll('_', ' '), value: MAX_VALUE - Number(order) }];
 };
 
 const byKey = (a: StoredRow, b: StoredRow) => (a.key < b.key ? -1 : 1);
@@ -77,20 +73,10 @@ const toRow = ({ id, name, value }: StoredRow): Row => ({ id, name, value });
 
 // Exports
 // ------------
-// Clears used tickets once they have run out, and daily boards after a week
+// Clears used tickets once they have run out
 export const tidy = async () => {
-	const [tickets, boards] = await Promise.all([open().list({ prefix: TICKETS }), open().list({ directories: true })]);
-	const oldest = new Date(Date.now() - KEPT_DAYS * DAY_MS).toISOString().slice(0, 10);
-	const oldBoards = boards.directories
-		// Listed with or without a slash on the end, depending on where this runs
-		.map(directory => directory.replace(/\/$/, ''))
-		.filter(board => isDay(board) && board < oldest);
-	const oldRows = await Promise.all(oldBoards.map(listRows));
-
-	await removeAll([
-		...tickets.blobs.map(({ key }) => key).filter(key => isExpired(key.slice(TICKETS.length))),
-		...oldRows.flat().map(({ key }) => key),
-	]);
+	const { blobs } = await open().list({ prefix: TICKETS });
+	await removeAll(blobs.map(({ key }) => key).filter(key => isExpired(key.slice(TICKETS.length))));
 };
 
 // A player is known by a random id kept in their browser. Only its hash is stored or shown, so nobody can
@@ -125,8 +111,7 @@ export const saveScore = async (board: string, row: Row) => {
 	const before = await listRows(board);
 	const mine = before.filter(({ id }) => id === row.id);
 	// NOTE • mine is sorted best first. A worse score still updates the name, so it can be corrected
-	const best = mine[0] && !isBetter(board, row.value, mine[0].value) ? mine[0].value : row.value;
-	const saved = { ...row, value: best };
+	const saved = { ...row, value: Math.max(row.value, mine[0]?.value ?? 0) };
 	const key = toKey(board, saved);
 
 	await open().set(key, '');

@@ -1,13 +1,13 @@
 // High Scores — a board
 // ------------
-// NOTE • The global high scores of the driving game behind the 404 page (games/fetch). [board] is 'run',
-// 'horde' or the date of a daily run. GET returns the top ten, POST adds a score. See src/data/highScores.
+// NOTE • The global high scores of the driving game behind the 404 page (games/fetch). [board] is 'run'
+// or 'horde'. GET returns the top ten, POST adds a score. See src/data/highScores.
 
 // Imports
 // ------------
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { cleanName, isAllowedName } from '@/data/highScores/names';
-import { isOpenBoard, readSubmission } from '@/data/highScores/rules';
+import { isBoard, readSubmission } from '@/data/highScores/rules';
 import { claimTicket, getSecret, getTop, saveScore, tidy, toPublicId } from '@/data/highScores/store';
 import { readTicket } from '@/data/highScores/ticket';
 
@@ -41,7 +41,7 @@ const unavailable = (error: unknown) => {
 // ------------
 export const GET = async (_request: NextRequest, { params }: BoardContext) => {
 	const { board } = await params;
-	if (!isOpenBoard(board)) return refuse('board', 404);
+	if (!isBoard(board)) return refuse('board', 404);
 
 	try {
 		return NextResponse.json({ rows: await getTop(board) }, { headers: CACHE_HEADERS });
@@ -52,9 +52,9 @@ export const GET = async (_request: NextRequest, { params }: BoardContext) => {
 
 export const POST = async (request: NextRequest, { params }: BoardContext) => {
 	const { board } = await params;
-	if (!isOpenBoard(board)) return refuse('board', 404);
+	if (!isBoard(board)) return refuse('board', 404);
 
-	const submission = readSubmission(board, await request.json().catch(() => null));
+	const submission = readSubmission(await request.json().catch(() => null));
 	if (!submission) return refuse('score', 400);
 
 	const name = cleanName(submission.name);

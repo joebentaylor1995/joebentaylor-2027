@@ -25,8 +25,7 @@
   <div><h1>Fetch</h1><p class="lede">Everything that gets lost ends up here. Arlo did too. Go and get him.</p></div>
   <div class="tiles">
     <button class="go" id="go" disabled><span id="goT">Loading</span></button>
-    <button class="tile day" id="tDay"><b>Daily run</b><span id="dayT">New road today</span></button>
-    <button class="tile day free" id="tRoam"><b>Horde</b><span id="hordeT">You, Arlo and waves of agents</span></button>
+    <button class="tile free" id="tRoam"><b>Horde</b><span id="hordeT">You, Arlo and waves of agents</span></button>
     <button class="tile quit" id="tQuit"><b>Main menu</b><span>Leave this drive</span></button>
     <button class="tile" id="tGar"><b>Garage</b><span id="garT">0 bits</span></button>
     <button class="tile" id="tKeys"><b>Controls</b><span>How to drive</span></button>
@@ -35,7 +34,6 @@
   </div>
   <div class="sheet" id="sKeys"><div><h3>Controls</h3><dl class="keys" id="how"></dl><button class="shut">Close</button></div></div>
   <div class="sheet" id="sGar"><div><h3>Garage</h3><div id="gar"></div><button class="shut">Done</button></div></div>
-  <div class="sheet" id="sDay"><div><h3>Daily run</h3><p class="dayp">The same valley laid out another way, with a new road tomorrow. Upgrades are switched off.</p><div class="ranks" id="dayL"></div><div class="dayb"><button class="go" id="dayGo">Drive it</button><button class="shut">Close</button></div></div></div>
   <div class="sheet" id="sTop"><div><h3>High scores</h3><div class="tabs" id="topT"></div><div class="ranks" id="topL"></div><button class="shut">Close</button></div></div>
   <div class="sheet" id="sSnd"><div><h3>Sound</h3><div class="vols"><label>Music<input type="range" name="music" min="0" max="100" step="5"><output></output></label><label>Effects<input type="range" name="fx" min="0" max="100" step="5"><output></output></label><label>Voice<input type="range" name="voice" min="0" max="100" step="5"><output></output></label></div><button class="skip" id="skip"><span id="tune"></span><b>Next song</b></button><button class="shut">Done</button></div></div>
   <div class="sheet" id="sAbout"><div><h3>Credits</h3><p id="credit"></p><button class="shut">Close</button></div></div>
@@ -64,8 +62,8 @@
 <div id="card" aria-live="polite"><b id="cardn"></b><div class="ld" id="cardl" role="progressbar" aria-label="Loading Horde" aria-valuemin="0" aria-valuemax="100"><div class="bar"><i id="cardb"></i></div><p><span id="cardt">Building the hills</span><span id="cardp">0%</span></p></div></div>
 <h2 id="word" aria-live="polite">Found.</h2>
 <section class="screen off" id="end">
-  <div><h2 id="eh"></h2><p class="lede" id="ep"></p><div id="sum"><b id="final"></b><p id="rec"></p><p id="medal"></p><dl id="tally"></dl><div id="world"><form id="post" hidden><label for="tag" id="postL">Post your score</label><div><input id="tag" name="name" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" placeholder="Your name"><button class="alt" id="postb">Post</button></div><p id="postm" role="status"></p></form><div class="ranks" id="dayE"></div></div></div></div>
-  <div class="foot"><div class="btns"><button class="go" id="again">Drive again</button><button class="alt" id="over" hidden>From the start</button><button class="alt" id="watch">Watch replay</button><button class="alt" id="share">Copy result</button><button class="alt" id="menu">Menu</button></div><p class="how" id="eb"></p></div>
+  <div><h2 id="eh"></h2><p class="lede" id="ep"></p><div id="sum"><b id="final"></b><p id="rec"></p><p id="medal"></p><dl id="tally"></dl><div id="world"><form id="post" hidden><label for="tag">Post your score</label><div><input id="tag" name="name" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" placeholder="Your name"><button class="alt" id="postb">Post</button></div><p id="postm" role="status"></p></form><div class="ranks" id="endL"></div></div></div></div>
+  <div class="foot"><div class="btns"><button class="go" id="again">Drive again</button><button class="alt" id="over" hidden>From the start</button><button class="alt" id="watch">Watch replay</button><button class="alt" id="menu">Menu</button></div><p class="how" id="eb"></p></div>
 </section>
 <div id="reel" class="off"><canvas id="film" width="1280" height="720" aria-label="Replay of your run"></canvas><button id="skipr">Skip</button><div class="bar"><i id="reelp"></i></div><div class="acts"><p id="reelm" aria-live="polite"></p><button class="go" id="save">Save clip</button><button class="alt" id="rewatch">Watch again</button><button class="alt" id="shut">Close</button></div></div>
 

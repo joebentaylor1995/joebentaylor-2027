@@ -145,16 +145,13 @@ export const takeWrap = k => {
 	return true;
 };
 export const wrapNow = () => WRAPS.find(w => w.k === S.wrap) || WRAPS[0];
-// what the upgrades are worth on the road. The daily road is the same for everyone, so none of them count there
-export const perks = day =>
-	day
-		? { drain: 1, reach: 0, core: 0, shell: 1 }
-		: {
-				drain: [1, 1 / 1.2, 1 / 1.4, 1 / 1.65][lvl('boost')],
-				reach: [0, 2, 4, 4][lvl('pulse')],
-				core: lvl('pulse') > 2 ? 1 : 0,
-				shell: 1 - lvl('shell') * 0.1,
-			};
+// what the upgrades are worth on the road
+export const perks = () => ({
+	drain: [1, 1 / 1.2, 1 / 1.4, 1 / 1.65][lvl('boost')],
+	reach: [0, 2, 4, 4][lvl('pulse')],
+	core: lvl('pulse') > 2 ? 1 : 0,
+	shell: 1 - lvl('shell') * 0.1,
+});
 const num = n => n.toLocaleString('en-GB'),
 	el = (t, c, x) => {
 		const e = document.createElement(t);

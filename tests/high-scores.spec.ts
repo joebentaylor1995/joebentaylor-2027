@@ -11,7 +11,7 @@ import path from 'node:path';
 import { BlobsServer } from '@netlify/blobs/server';
 import { expect, test } from '@playwright/test';
 import { cleanName, isAllowedName } from '../src/data/highScores/names';
-import { isOpenBoard, readSubmission } from '../src/data/highScores/rules';
+import { isBoard, readSubmission } from '../src/data/highScores/rules';
 import { claimTicket, getSecret, getTop, saveScore, tidy, toPublicId } from '../src/data/highScores/store';
 import { issueTicket, readTicket } from '../src/data/highScores/ticket';
 
@@ -47,22 +47,17 @@ test.afterAll(async () => {
 // Protects the boards from scores no run could have produced
 test('only possible scores are accepted', () => {
 	const run = { name: 'JOE', player: PLAYER, ticket: 'x', value: 150_000, seconds: 90 };
-	expect(readSubmission('run', run)).toMatchObject({ value: 150_000 });
-	expect(readSubmission('run', { ...run, value: 9_000_000 })).toBeNull();
-	expect(readSubmission('run', { ...run, seconds: 1 })).toBeNull();
-	expect(readSubmission('run', { ...run, value: 1.5 })).toBeNull();
-	expect(readSubmission('run', { ...run, player: '../x' })).toBeNull();
-	expect(readSubmission('run', null)).toBeNull();
-	// A daily run is ranked by its time, which has to match how long it took
-	expect(readSubmission('2026-12-29', { ...run, value: 9120, seconds: 91.2 })).toMatchObject({ value: 9120 });
-	expect(readSubmission('2026-12-29', { ...run, value: 6500, seconds: 91.2 })).toBeNull();
-	expect(readSubmission('2026-12-29', { ...run, value: 3000, seconds: 30 })).toBeNull();
+	expect(readSubmission(run)).toMatchObject({ value: 150_000 });
+	expect(readSubmission({ ...run, value: 9_000_000 })).toBeNull();
+	expect(readSubmission({ ...run, seconds: 1 })).toBeNull();
+	expect(readSubmission({ ...run, value: 1.5 })).toBeNull();
+	expect(readSubmission({ ...run, player: '../x' })).toBeNull();
+	expect(readSubmission(null)).toBeNull();
 });
 
-test('only the boards in play are open', () => {
-	for (const board of ['run', 'horde', '2026-12-29', '2026-12-28']) expect(isOpenBoard(board, NOW)).toBe(true);
-	for (const board of ['2026-12-27', '2026-12-30', 'secret', 'tickets', '../run', ''])
-		expect(isOpenBoard(board, NOW)).toBe(false);
+test('only the two boards exist', () => {
+	for (const board of ['run', 'horde']) expect(isBoard(board)).toBe(true);
+	for (const board of ['2026-12-29', 'secret', 'tickets', '../run', '']) expect(isBoard(board)).toBe(false);
 });
 
 test('names are cleaned up and rude ones refused', () => {
@@ -100,12 +95,6 @@ test('a board keeps one row per player, their best, in order', async () => {
 		['ARLO T', 3000],
 		['KIM B', 2000],
 	]);
-
-	// Daily runs are times, so the lowest wins
-	const day = new Date().toISOString().slice(0, 10);
-	await saveScore(day, row('a', 'JOE', 9500));
-	await saveScore(day, row('b', 'ARLO', 9120));
-	expect((await getTop(day)).map(({ name }) => name)).toEqual(['ARLO', 'JOE']);
 });
 
 test('two players posting at once both land', async () => {
@@ -120,7 +109,7 @@ test('two players posting at once both land', async () => {
 	expect(rows[0]).toMatchObject({ name: 'P11', value: 1011 });
 });
 
-test('a ticket belongs to one player, and old data is cleared', async () => {
+test('a ticket belongs to one player, and old ones are cleared', async () => {
 	expect(await getSecret()).toBe(await getSecret());
 	const fresh = `${Date.now()}.nonce`;
 	expect(await claimTicket(fresh, 'a')).toBe(true);
@@ -129,10 +118,7 @@ test('a ticket belongs to one player, and old data is cleared', async () => {
 
 	const expired = `${Date.now() - 13 * HOUR_MS}.nonce`;
 	await claimTicket(expired, 'a');
-	await saveScore('2026-01-01', { id: toPublicId('a'), name: 'OLD', value: 9000 });
-	expect(await getTop('2026-01-01')).toHaveLength(1);
 	await tidy();
-	expect(await getTop('2026-01-01')).toEqual([]);
 	expect(await claimTicket(fresh, 'b')).toBe(false);
 	expect(await claimTicket(expired, 'b')).toBe(true);
 	expect(await getTop('run')).toHaveLength(3);

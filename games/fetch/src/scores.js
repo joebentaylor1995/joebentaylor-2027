@@ -15,7 +15,6 @@ const save = (k, v) => {
 		localStorage.setItem(k, v);
 	} catch {}
 };
-const isDay = board => board.includes('-');
 // this browser, for the board: a random number that says nothing about who is playing, so one player has one row
 const player = () => {
 	let id = read(KEEP.player);
@@ -62,7 +61,6 @@ export async function begin(board) {
 }
 
 // ---- the boards ----
-let clock = String;
 // what came back when you posted is newer than anything the site has cached, so it is shown for a minute
 const fresh = {};
 const rowsOf = async board =>
@@ -72,7 +70,7 @@ const rowsOf = async board =>
 				r => (r.ok ? r.rows : null),
 				() => null
 			);
-const show = (board, v) => (isDay(board) ? clock(v / 100) : v.toLocaleString('en-GB'));
+const show = v => v.toLocaleString('en-GB');
 const line = (place, name, value, me) => {
 	const e = document.createElement('div');
 	e.className = me ? 'me' : '';
@@ -84,26 +82,23 @@ const line = (place, name, value, me) => {
 	return e;
 };
 const words = t => Object.assign(document.createElement('p'), { textContent: t });
-// draw a board, best first, with your own row at the end if it is further down. Says whether it could
+// draw a board, best first, with your own row at the end if it is further down
 export async function board(el, name, most = 10) {
 	const token = (el.token = {});
-	el.classList.add('world');
 	el.replaceChildren(words('Fetching the scores'));
 	const rows = await rowsOf(name);
-	if (el.token !== token) return true;
+	if (el.token !== token) return;
 	if (!rows) {
-		el.classList.remove('world');
 		el.replaceChildren(words('The scores are out of reach right now.'));
-		return false;
+		return;
 	}
 	const my = posted()[name],
 		top = rows.slice(0, most),
 		at = rows.findIndex(r => r.id === my?.id);
-	el.replaceChildren(...top.map((r, i) => line(i + 1, r.name, show(name, r.value), i === at)));
+	el.replaceChildren(...top.map((r, i) => line(i + 1, r.name, show(r.value), i === at)));
 	if (my && (at < 0 || at >= most))
-		el.append(line(at < 0 ? my.place || '' : at + 1, read(KEEP.name) || 'You', show(name, my.value), true));
+		el.append(line(at < 0 ? my.place || '' : at + 1, read(KEEP.name) || 'You', show(my.value), true));
 	if (!rows.length) el.append(words('No scores yet. Be the first.'));
-	return true;
 }
 
 // ---- posting ----
@@ -112,18 +107,16 @@ const SORRY = {
 	name: 'Pick another name.',
 	ticket: 'This run cannot be posted.',
 	score: 'This run cannot be posted.',
-	board: 'That day is over.',
 };
 let last = null;
 // after a run: ask for a name, if the run beats what you have on the board already
 export function offer(name, value, seconds) {
 	const my = posted()[name],
-		better = !my || (isDay(name) ? value < my.value : value > my.value);
+		better = !my || value > my.value;
 	$('end').classList.remove('board');
 	last = { name, value, seconds };
 	$('post').hidden = !(value > 0 && better && run.board === name && run.ticket);
 	$('post').classList.remove('done');
-	$('postL').textContent = isDay(name) ? 'Post your time' : 'Post your score';
 	$('tag').value = read(KEEP.name);
 	$('postm').textContent = 'Everyone who plays can see it.';
 }
@@ -149,24 +142,21 @@ async function send() {
 	save(KEEP.posted, JSON.stringify({ ...posted(), [name]: { id: r.me.id, value: r.me.value, place: r.place } }));
 	fresh[name] = { rows: r.rows, until: Date.now() + 6e4 };
 	$('post').classList.add('done');
-	$('postm').textContent = r.place
-		? `${nth(r.place)} in the world${isDay(name) ? ' today' : ''}.`
-		: 'Posted, but it takes more to make the board.';
+	$('postm').textContent = r.place ? `${nth(r.place)} in the world.` : 'Posted, but it takes more to make the board.';
 	$('end').classList.add('board');
-	board($('dayE'), name, 5);
+	board($('endL'), name, 5);
 }
 
 // ---- the High scores panel ----
-const TABS = { run: 'The valley', horde: 'Horde', day: 'Today' };
-export function setup(clockOf, today) {
-	clock = clockOf;
+const TABS = { run: 'The valley', horde: 'Horde' };
+export function setup() {
 	const tabs = Object.entries(TABS).map(([k, t]) => {
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.textContent = t;
 		b.onclick = () => {
 			for (const q of tabs) q.setAttribute('aria-pressed', q === b);
-			board($('topL'), k === 'day' ? today() : k);
+			board($('topL'), k);
 		};
 		return b;
 	});

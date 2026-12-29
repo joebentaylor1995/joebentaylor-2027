@@ -25,7 +25,7 @@ and reload. `bun scripts/build-fetch.ts --hooks` keeps the handles that tests dr
   full run after upgrading it.
 - **Sound on phones** has to be started by a tap on the page itself, so `FetchGame` makes the audio and lends it to the
   game through `window.fetchHost`. Opened directly at `/fetch/index.html`, the game makes its own.
-- **High scores** are global: the valley, Horde, and a new board for each daily run. `src/scores.js` talks to
+- **High scores** are global: one board for the valley and one for Horde. `src/scores.js` talks to
   `/api/fetch-scores`, and the site keeps the scores in Netlify Blobs (`src/data/highScores` in the site's own code).
   - Nothing needs setting up. Deploy previews have boards of their own, so testing there never touches the real ones.
   - Run locally there is no storage, so the boards say they are out of reach and the game plays on.

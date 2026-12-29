@@ -6,7 +6,7 @@
 // Imports
 // ------------
 import { type NextRequest, NextResponse } from 'next/server';
-import { isOpenBoard } from '@/data/highScores/rules';
+import { isBoard } from '@/data/highScores/rules';
 import { getSecret } from '@/data/highScores/store';
 import { issueTicket } from '@/data/highScores/ticket';
 
@@ -18,7 +18,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 // ------------
 export const POST = async (_request: NextRequest, { params }: { params: Promise<{ board: string }> }) => {
 	const { board } = await params;
-	if (!isOpenBoard(board)) return NextResponse.json({ error: 'board' }, { status: 404, headers: NO_STORE });
+	if (!isBoard(board)) return NextResponse.json({ error: 'board' }, { status: 404, headers: NO_STORE });
 
 	try {
 		return NextResponse.json({ ticket: issueTicket(await getSecret(), board) }, { headers: NO_STORE });

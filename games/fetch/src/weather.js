@@ -51,15 +51,14 @@ export class Weather {
 		M.visible = false;
 		scene.add(M);
 		this.k = { rain: 0, night: 0, float: 0 };
-		this.reset(1);
+		this.reset();
 	}
-	// where each one starts. Gravity goes just before the second long jump, and the daily road swaps the other two
-	reset(level) {
-		const a = level % 2 ? ['rain', 'night'] : ['night', 'rain'];
+	// where each one starts. Gravity goes just before the second long jump
+	reset() {
 		this.plan = [
-			[1562, a[0]],
+			[1562, 'rain'],
 			[1945, 'float'],
-			[2475, a[1]],
+			[2475, 'night'],
 		];
 		this.i = 0;
 		this.now = null;
