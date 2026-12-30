@@ -47,6 +47,7 @@
 	"dependencies": {
 		"@calcom/embed-react": "^1.5.3",
 		"@gsap/react": "^2.1.2",
+		"@netlify/blobs": "^11.1.15",
 		"@sanity/color-input": "^6.1.10",
 		"@sanity/icons": "^5.4.0",
 		"@sanity/ui": "^4.4.12",
@@ -57,6 +58,7 @@
 		"mediabunny": "^1.66.4",
 		"next": "^16.4.6",
 		"next-sanity": "^13.5.1",
+		"obscenity": "^0.4.6",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"sanity": "^6.25.0",

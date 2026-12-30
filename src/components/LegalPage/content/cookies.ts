@@ -11,7 +11,7 @@ export const cookies: LegalDocument = {
 	title: ['Cookie', 'Policy'],
 	intro: 'This policy explains how joebentaylor.co.uk uses cookies and similar technologies, what each one does and how you can control them. We keep them to the minimum needed to run the site and understand how it’s used.',
 	meta: [
-		{ label: 'Last updated', value: '20 December 2026' },
+		{ label: 'Last updated', value: '29 December 2026' },
 		{ label: 'Applies to', value: 'joebentaylor.co.uk' },
 		{ label: 'Operated by', value: 'JoeBenTaylor Ltd' },
 		{ label: 'Contact', value: '[hey@joebentaylor.co.uk](mailto:hey@joebentaylor.co.uk)' },
@@ -80,6 +80,13 @@ export const cookies: LegalDocument = {
 							provider: 'JoeBenTaylor',
 							purpose: 'Remembers your cookie choices. Strictly necessary.',
 							duration: '12 months',
+						},
+						{
+							name: 'fetch-*',
+							provider: 'JoeBenTaylor',
+							purpose:
+								'Local storage for the game on our 404 page: your scores, progress, settings and the name you post with. Only set if you play.',
+							duration: 'Until you clear it',
 						},
 						{
 							name: '_ga',

@@ -11,7 +11,7 @@ export const termsPrivacy: LegalDocument = {
 	title: ['Terms &', 'Privacy'],
 	intro: 'These terms set out the rules for using joebentaylor.co.uk, and the privacy section explains how we handle your personal data. By using the site you agree to the terms, so please read them carefully. If you don’t agree, please don’t use the site.',
 	meta: [
-		{ label: 'Last updated', value: '21 December 2026' },
+		{ label: 'Last updated', value: '29 December 2026' },
 		{ label: 'Applies to', value: 'joebentaylor.co.uk' },
 		{ label: 'Operated by', value: 'JoeBenTaylor Ltd' },
 		{ label: 'Contact', value: '[hey@joebentaylor.co.uk](mailto:hey@joebentaylor.co.uk)' },
@@ -170,6 +170,7 @@ export const termsPrivacy: LegalDocument = {
 						'**When you email us:** your name, email address and anything you include in your message.',
 						'**When you browse:** Netlify records server logs, including IP addresses, for every visit. If you accept analytics cookies, Google Analytics also collects information such as pages viewed, approximate location, device, browser and how you found the site.',
 						'**When you play a video:** YouTube or Vimeo collect data under their own privacy policies.',
+						'**When you post a high score:** the name you type, your score and a random ID that tells your scores apart from other players’. Your name and score are shown to everyone who plays the game on our 404 page, so you don’t need to use your real name.',
 					],
 				},
 				{
@@ -191,6 +192,7 @@ export const termsPrivacy: LegalDocument = {
 					items: [
 						'**Replying to enquiries and arranging calls:** our legitimate interest in responding to people who contact us, or taking steps you’ve asked for before entering into a contract.',
 						'**Understanding how the site is used:** your consent, given through the cookie banner. You can withdraw it at any time.',
+						'**Showing the game’s high scores:** our legitimate interest in running the boards you choose to post to.',
 						'**Keeping the site secure and working:** our legitimate interest in running a safe, reliable website.',
 						'**Meeting our legal obligations:** such as keeping business and tax records.',
 					],
@@ -212,7 +214,7 @@ export const termsPrivacy: LegalDocument = {
 				{
 					type: 'list',
 					items: [
-						'**Netlify:** website hosting and server analytics.',
+						'**Netlify:** website hosting, server analytics and storing the game’s high scores.',
 						'**Google:** Analytics, only if you consent.',
 						'**Cal.com:** call booking and scheduling.',
 						'**Email and calendar providers:** to send, receive and schedule our communications.',
@@ -246,6 +248,7 @@ export const termsPrivacy: LegalDocument = {
 						'**Client and financial records:** six years after the end of the financial year they relate to, as tax law requires.',
 						'**Google Analytics data:** 2 months, after which Google deletes it automatically.',
 						'**Server logs:** for Netlify’s standard retention period.',
+						'**High scores:** for as long as they’re among the top 200, or until you ask us to remove yours.',
 					],
 				},
 			],
