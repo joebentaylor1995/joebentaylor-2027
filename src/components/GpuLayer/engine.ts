@@ -236,9 +236,9 @@ export async function createLayer(
 		isOutdated = false;
 		const known = nodes;
 		({ tree, nodes } = readTree(root, known));
-		for (const [element, node] of known) if (!nodes.has(element)) forget(node);
+		for (const [element, node] of known) if (nodes.get(element) !== node) forget(node);
 		for (const [element, node] of nodes) {
-			if (known.has(element)) continue;
+			if (known.get(element) === node) continue;
 			const { art } = node;
 			if (isBitmap(node)) sizes.observe(element);
 			if (art === 'photo' && (element as HTMLImageElement).complete) void pictures.showPhoto(node);

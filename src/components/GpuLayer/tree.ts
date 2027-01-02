@@ -103,7 +103,7 @@ export const isWord = (element: HTMLElement) => 'revealWord' in element.dataset;
 export const isBitmap = ({ art }: LayerNode) => art === 'text' || art === 'title' || art === 'icon' || art === 'vector';
 
 // Reads which elements paint something, and what about them never changes from frame to frame.
-// `known` carries nodes (and their textures) over from the last read.
+// `known` carries nodes (and their textures) over from the last read, unless their text came or went.
 export function readTree(root: HTMLElement, known: Map<Element, LayerNode>) {
 	const nodes = new Map<Element, LayerNode>();
 
@@ -136,7 +136,11 @@ export function readTree(root: HTMLElement, known: Map<Element, LayerNode>) {
 		// What the browser draws, and text for screen readers only
 		if (element.matches(LIVE)) return [];
 		if (element.offsetWidth <= 1 && getComputedStyle(element).clipPath !== 'none') return [];
-		const node = inspect(known.get(element) ?? createNode(element, ''));
+		// Splitting text into lines moves it into child elements: a node kept from before would go on
+		// drawing the whole text over them
+		const last = known.get(element);
+		const isSame = last && Boolean(last.art) === Boolean(artOf(element, last.css));
+		const node = inspect(isSame ? last : createNode(element, ''));
 		node.wave = element.dataset.revealVariant === 'wave' ? node.css : wave;
 		node.anchor = node.isMoved && !isWord(element) ? element : anchor;
 		const inner = node.art === 'icon' ? [] : (Array.from(element.children) as HTMLElement[]);
